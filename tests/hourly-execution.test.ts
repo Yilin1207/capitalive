@@ -19,9 +19,9 @@ function market(){
  data.H4.candles=Array.from({length:20},(_,i)=>candle((20-i)*4,i===2?80:90,i===4?120:110));
  return data;
 }
-function evaluate(data:ReturnType<typeof market>,candles:Candle[]){
+function evaluate(data:ReturnType<typeof market>,candles:Candle[],selected?:{low_id:string;high_id:string}){
  const h1:CandleResponse={...data.H4,timeframe:'H1',candles};
- const result=hourlyExecution(h1,buildPaEngine(data,'bid'));
+ const result=hourlyExecution(h1,buildPaEngine(data,'bid',{seeds:{H4:selected}}));
  assert.ok('idm_in_h4' in result && result.idm_in_h4);
  return result;
 }
@@ -44,7 +44,9 @@ for(const polarity of ['high','low'] as const)test('current pullback after the H
   return candle(ago,high?(ago===10?91:ago===6?94:95):(ago===7?75:95),
    high?(ago===7?125:105):(ago===10?109:ago===6?106:105));
  });
- const h=evaluate(data,hours);
+ const pivots=buildPaEngine(data,'bid').market_structure.H4.swing_sequence;
+ const selected={high_id:pivots.find(p=>p.price===(high?125:120))!.id,low_id:pivots.find(p=>p.price===(high?80:75))!.id};
+ const h=evaluate(data,hours,selected);
  assert.equal(h.idm_in_h4.pullback_extreme?.polarity,polarity);
  assert.equal(h.idm_in_h4.pullback_extreme?.after_from,iso(6));
  assert.equal(h.idm_in_h4.items.some(p=>p.pivot_at===iso(10)),false);
@@ -52,7 +54,7 @@ for(const polarity of ['high','low'] as const)test('current pullback after the H
  assert.equal(h.fractals.find(p=>p.pivot_at===iso(10))?.formed_after_dr_extreme,false);
  // A close outside the range supplies no side for the current pullback.
  hours[11]=high?candle(1,95,130,128):candle(1,69,105,70);
- const ambiguous=evaluate(data,hours);
+ const ambiguous=evaluate(data,hours,selected);
  assert.equal(ambiguous.idm_in_h4.pullback_side_known,false);
  assert.ok(ambiguous.idm_in_h4.items.some(p=>p.pivot_at===iso(10)&&!p.formed_after_dr_extreme));
 });

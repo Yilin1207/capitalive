@@ -34,12 +34,12 @@ export function nestedIn(core:Core,tf:Tf,level:{lower:number;upper:number},cap=5
 }
 
 /** Premium/discount of the current DR (automatic pair = candidate unless high_id/low_id were given). */
-export function premiumDiscount(dr:{status:string;current:{lower:number;upper:number;equilibrium:number}|null;explicit_range?:unknown},ref:number|null){
+export function premiumDiscount(dr:{status:string;current:{lower:number;upper:number;equilibrium:number}|null;explicit_range?:unknown;selection?:string},ref:number|null){
  if(!dr.current||ref===null)return null;
  const {lower:low,upper:high,equilibrium:eq}=dr.current,pct=high>low?round((ref-low)/(high-low)*100,2):null;
  const zone=ref>high?'ABOVE_RANGE':ref<low?'BELOW_RANGE':ref>eq?'PREMIUM':ref<eq?'DISCOUNT':'EQ';
  return {high,low,eq,price:ref,price_basis:'LAST_CLOSED_H4_CLOSE' as const,price_position_pct:pct,zone,distance_to_high:round(high-ref,10),distance_to_low:round(ref-low,10),
-  dr_status:dr.status,confirmed:dr.status==='ESTABLISHED',selection:dr.explicit_range?'EXPLICIT_IDS':'AUTOMATIC_CANDIDATE',eq_band:'NEEDS_SPECIFICATION_EXACT_EQUALITY_ONLY'};
+  dr_status:dr.status,confirmed:dr.status==='ESTABLISHED',selection:dr.selection??(dr.explicit_range?'EXPLICIT_IDS':'AUTOMATIC_CANDIDATE'),eq_band:'NEEDS_SPECIFICATION_EXACT_EQUALITY_ONLY'};
 }
 
 export type KlEventType='TOUCH'|'REJECTION'|'ACCEPTANCE'|'RAID';

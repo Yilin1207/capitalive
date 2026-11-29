@@ -143,3 +143,32 @@ test('opt-in brief embeds bounded hourly EMT facts using the H4 range and closed
  }
  assert.ok(Buffer.byteLength(JSON.stringify(b))<=65536);
 });
+
+test('desk and pinned structure use the same analyst seed, cutoff, geometry and balance history',async t=>{
+ const f=fixture();t.mock.timers.enable({apis:['Date'],now:Date.parse(f.asOf)});
+ const base='symbol=EU50&as_of='+encodeURIComponent(f.asOf);
+ const get=async(query:string,view:'report'|'evidence')=>{
+  const response=await paHttp(url(query),view,f.deps);
+  assert.equal(response.status,200);return response.json();
+ };
+ const unselected=await get(base+'&view=structure','evidence');
+ const options=unselected.dealing_ranges[0];
+ assert.equal(options.active_dr,null);
+ assert.equal(options.selection_status,'AMBIGUOUS');
+ const seed=options.candidates[0].seed;
+ const params=new URLSearchParams({seed_low_id:seed.low_id,seed_high_id:seed.high_id});
+ const report=await get(base+'&'+params,'report');
+ const h4=report.dealing_ranges.find((r:{timeframe:string})=>r.timeframe==='H4');
+ assert.equal(h4.selection,'BALANCE_GATED_DR');assert.ok(h4.active_dr);
+ const link=new URL(h4.details_path,'https://local');
+ assert.equal(link.searchParams.get('seed_low_id'),seed.low_id);
+ assert.equal(link.searchParams.get('as_of'),f.asOf);
+ const detail=await get(link.searchParams.toString(),'evidence');
+ const full=detail.dealing_ranges[0];
+ assert.equal(detail.snapshot_sha256,report.snapshot_sha256);
+ assert.deepEqual(full.active_dr,h4.active_dr);assert.equal(full.balanced_at,h4.balanced_at);
+ assert.equal(full.idm.length,h4.idm.length+h4.idm_omitted);
+ assert.equal(full.dr_history.length,h4.dr_history.length+h4.dr_history_omitted);
+ assert.equal(unselected.snapshot_sha256===detail.snapshot_sha256,false);
+ assert.equal((await paHttp(url(base+'&seed_low_id=bad'),'report',f.deps)).status,400);
+});

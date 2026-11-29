@@ -49,7 +49,10 @@ test('premium_discount: position of the last closed H4 close in the current DR o
  assert.equal(premiumDiscount(dr('ESTABLISHED',{high_id:'a',low_id:'b'}),125)!.selection,'EXPLICIT_IDS');
  assert.equal(premiumDiscount({status:'AWAITING_CONFIRMED_PAIR',current:null},125),null);
  const f=fixture();t.mock.timers.enable({apis:['Date'],now:Date.parse(f.asOf)});
- const b=await brief(f);let seen=0;
+ const h4=buildPaEngine(f.data,'bid').dealing_ranges.find(r=>r.timeframe==='H4')!.balance!;
+ const seed=h4.candidates[0]?.seed??h4.seed;
+ assert.ok(seed);
+ const b=await brief(f,'&'+new URLSearchParams({seed_high_id:seed.high_id,seed_low_id:seed.low_id}));let seen=0;
  for(const tf of PA_TFS){const d=b.timeframes[tf].dealing_range;if(!d.current){assert.equal(d.premium_discount,null);continue;}seen++;
   const p=d.premium_discount;assert.equal(p.high,d.current.upper);assert.equal(p.low,d.current.lower);assert.equal(p.eq,d.current.equilibrium);assert.equal(p.price,b.reference.price);
   assert.ok(Math.abs(p.price_position_pct-(b.reference.price-p.low)/(p.high-p.low)*100)<0.01);}
