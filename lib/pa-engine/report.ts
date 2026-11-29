@@ -17,7 +17,7 @@ export function engineCommit(env:Record<string,string|undefined>=process.env):st
 }
 export const PA_TFS=['MN1','W1','D1','H4'] as const;
 export type PaEngine=ReturnType<typeof buildPaEngine>;
-export function snapshotHash(core:PaEngine,commit:string|null=engineCommit()){return createHash('sha256').update(JSON.stringify({revision:PA_CONTRACT,engine_revision:core.revision,engine_commit:commit,symbol:core.symbol,side:core.side,frames:Object.values(core.frames).map(f=>({tf:f.timeframe,grid:f.grid,ohlc:f.ohlc,warnings:f.warnings})),definitions:core.definitions,ranges:core.dealing_ranges.map(r=>({timeframe:r.timeframe,current:r.current,status:r.status,explicit:r.explicit_range}))})).digest('hex');}
+export function snapshotHash(core:PaEngine,commit:string|null=engineCommit()){return createHash('sha256').update(JSON.stringify({revision:PA_CONTRACT,engine_revision:core.revision,engine_commit:commit,symbol:core.symbol,side:core.side,frames:Object.values(core.frames).map(f=>({tf:f.timeframe,grid:f.grid,ohlc:f.ohlc,warnings:f.warnings})),definitions:core.definitions,ranges:core.dealing_ranges.map(r=>({timeframe:r.timeframe,current:r.current,status:r.status,explicit:r.explicit_range,seed:core.dr_seeds?.[r.timeframe]}))})).digest('hex');}
 /** Grid fields shared by every PA response: requested grid and the grid each TF was actually built on. */
 export function gridInfo(core:Pick<PaEngine,'frames'>,requested:Grid){return {requested,by_tf:Object.fromEntries(PA_TFS.map(tf=>[tf,core.frames[tf].grid])) as Record<(typeof PA_TFS)[number],PaEngine['frames']['H4']['grid']>};}
 export function engineInfo(commit:string|null){return {contract:PA_CONTRACT,revision:PA_ENGINE_REVISION,commit};}
@@ -81,8 +81,23 @@ function trimFarthestNearby(n:{size_trimmed:number;timeframes:Record<string,Near
 export function paError(symbol:string,code='UPSTREAM_UNAVAILABLE',now=new Date().toISOString()){
  return {schema_version:'pa-engine-v6',mode:'PA_ONLY',symbol,status:'ERROR',data_quality:'UNVERIFIED',generated_at:now,as_of:null,expires_at:now,published_at:null,error:code,source:null,quote:null,freshness:null,frames:{},evidence:[],market_structure:{},dealing_ranges:[],lifecycle_events:[],cross_timeframe_interactions:[],nearby_levels:null,coverage:null,warnings:[code],omitted:{evidence:0,nearby_levels:0},trading_enabled:false};
 }
-export function buildPaReport(core:PaEngine,data:Record<Timeframe,CandleResponse>,quote:MarketQuote,now=new Date().toISOString(),commit:string|null=null,grid:Grid='utc'){
- const g=`&grid=${grid}`;
+/** The desk links to the complete lists on the same snapshot. */
+export function balanceFields(b:PaEngine['dealing_ranges'][number]['balance'],compact=false){
+ if(!b)return {};
+ const idm=compact?b.idm.slice(-8):b.idm,dr_history=compact?b.dr_history.slice(-4):b.dr_history;
+ return {selection:b.selection,selection_status:b.selection_status,seed:b.seed,candidates:b.candidates,
+  balance_status:b.balance_status,balanced_at:b.balanced_at,review_flag:b.review_flag,review_basis:b.review_basis,
+  idm,dr_history,idm_omitted:b.idm.length-idm.length,dr_history_omitted:b.dr_history.length-dr_history.length};
+}
+export function buildPaReport(core:PaEngine,data:Record<Timeframe,CandleResponse>,quote:MarketQuote,now=new Date().toISOString(),commit:string|null=null,grid:Grid='utc',asOfRequest?:string){
+ const params=new URLSearchParams({grid});
+ if(asOfRequest)params.set('as_of',asOfRequest);
+ for(const r of core.dealing_ranges){
+  const prefix=r.timeframe==='H4'?'':r.timeframe.toLowerCase()+'_';
+  const pair=core.dr_seeds?.[r.timeframe]??r.explicit_range;
+  if(pair){const key=prefix+(core.dr_seeds?.[r.timeframe]?'seed_':'');params.set(key+'low_id',pair.low_id);params.set(key+'high_id',pair.high_id);}
+ }
+ const g='&'+params.toString();
  const clock=Date.parse(now),policy=freshnessPolicy(process.env),valid=quote.bid!==null&&quote.ask!==null&&Number.isFinite(quote.bid)&&Number.isFinite(quote.ask)&&quote.bid>0&&quote.ask>=quote.bid;
  const qt=quote.provider_timestamp??quote.quote_time,qr=quote.retrieved_at??quote.fetched_at_utc??null,age=qt?(clock-Date.parse(qt))/1000:null;
  if(!Number.isFinite(clock)||Date.parse(core.as_of)>clock||age!==null&&(!Number.isFinite(age)||age<0)||qr&&Date.parse(qr)>clock)throw Error('INVALID_EVIDENCE');
@@ -99,13 +114,13 @@ export function buildPaReport(core:PaEngine,data:Record<Timeframe,CandleResponse
  const groups=PA_TFS.flatMap(tf=>[...new Set(core.evidence.filter(e=>e.timeframe===tf).map(e=>e.kind))].map(kind=>core.evidence.filter(e=>e.timeframe===tf&&e.kind===kind).sort((a,b)=>b.confirmed_at.localeCompare(a.confirmed_at)||a.id.localeCompare(b.id))));
  const selected=available?groups.flatMap(g=>g.slice(0,1)):[];
  const nearby=nearbyLevels(core),nearbyBlock=available&&nearby?nearby.block:null,nearbyEligible=nearby?.eligible??0;
- const q9=available?thesisRanges(core):null;
+ const ranges=available?thesisRanges(core):null;
  const result={schema_version:'pa-engine-v6',contract_revision:PA_CONTRACT,mode:'PA_ONLY',technical_only:true,symbol:core.symbol,price_side:core.side,grid:gridInfo(core,grid),engine:engineInfo(commit),status,data_quality:core.data_quality,generated_at:now,as_of:core.as_of,published_at:null,expires_at:new Date(fresh?Math.min(clock+policy.delivery_seconds*1000,Date.parse(qt!)+policy.quote_seconds*1000):clock+policy.delivery_seconds*1000).toISOString(),error:status==='ERROR'?'UPSTREAM_UNAVAILABLE':null,
  source:{provider:'Capital.com',environment:data.H4.environment,analysis_schema:'pa-engine-v6',price_side:core.side,engine_commit:commit,evidence_sha256:snapshot,demo_live_equivalence:'NOT_ESTABLISHED',full_ohlc_published:false},snapshot_sha256:snapshot,
  quote:{bid:valid?quote.bid:null,ask:valid?quote.ask:null,spread:valid?quote.ask!-quote.bid!:null,provider_timestamp:qt,retrieved_at:qr,source_type:quote.source_type,market_status:quote.market_status,provider_age_seconds:age,fresh,used_as_closed_evidence:false},
  freshness:{quote_status:closed?'MARKET_CLOSED':fresh?'FRESH':'STALE',quote_retrieved_at:qr,data_quality:core.data_quality,stale_reasons:reasons,quote_max_seconds:policy.quote_seconds,h4_max_delay_seconds:policy.h4_delay_seconds,h4_delay_seconds:delay,source_age_seconds:sourceAge,delivery_max_seconds:policy.delivery_seconds},
  frames,evidence:selected,market_structure:available?Object.fromEntries(PA_TFS.map(tf=>[tf,{details_path:`/api/pa-evidence?view=structure&symbol=${core.symbol}&side=${core.side}&timeframe=${tf}${g}&snapshot_sha256=${snapshot}`}])):{},
- dealing_ranges:available?core.dealing_ranges.map(r=>({timeframe:r.timeframe,active_dr:q9?.active_dr[r.timeframe]??null,htf_priority:q9?.priority_tf===r.timeframe,status:r.status,current:r.current?{lower:r.current.lower,upper:r.current.upper,equilibrium:r.current.equilibrium,confirmed_at:r.current.confirmed_at,high_id:r.current.high_id,low_id:r.current.low_id}:null,current_h4_position:r.current_h4_position,reference:r.reference,details_path:`/api/pa-evidence?view=structure&symbol=${core.symbol}&side=${core.side}&timeframe=${r.timeframe}${g}&snapshot_sha256=${snapshot}`})):[],lifecycle_events:[],cross_timeframe_interactions:[],nearby_levels:nearbyBlock,definitions:core.definitions,
+ dealing_ranges:available?core.dealing_ranges.map(r=>({timeframe:r.timeframe,...balanceFields(r.balance,true),active_dr:ranges?.active_dr[r.timeframe]??null,htf_priority:ranges?.priority_tf===r.timeframe,status:r.status,current:r.current?{lower:r.current.lower,upper:r.current.upper,equilibrium:r.current.equilibrium,confirmed_at:r.current.confirmed_at,high_id:r.current.high_id,low_id:r.current.low_id}:null,current_h4_position:r.current_h4_position,reference:r.reference,details_path:`/api/pa-evidence?view=structure&symbol=${core.symbol}&side=${core.side}&timeframe=${r.timeframe}${g}&snapshot_sha256=${snapshot}`})):[],lifecycle_events:[],cross_timeframe_interactions:[],nearby_levels:nearbyBlock,definitions:core.definitions,
  coverage:{...core.coverage,findings_total:core.evidence.length,findings_included:selected.length,findings_omitted:core.evidence.length-selected.length,all_findings_included:selected.length===core.evidence.length,selection_policy:'RECENT_PER_TF_TYPE_NOT_SIGNIFICANCE',observations_available:available,raw_ohlc_included:false},
  warnings:[...core.warnings,...reasons],omitted:{evidence:core.evidence.length-selected.length,ohlc:PA_TFS.reduce((n,tf)=>n+core.frames[tf].closed_candles,0),lifecycle_events:core.lifecycle_events.length,cross_timeframe_interactions:core.cross_timeframe_interactions.length,market_structure:true,range_history:true,nearby_levels:nearbyEligible-nearbyCount(nearbyBlock)},
  details:{market_context:`/api/desk-report?symbol=${core.symbol}&side=${core.side}&view=market-context${g}`,evidence:'/api/pa-evidence',ohlc:'/api/pa-candles',snapshot_sha256:snapshot},trading_enabled:false};
