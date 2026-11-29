@@ -54,7 +54,7 @@ export function buildPaBrief(report:PaReport,core:PaEngine,origin:string,grid:Gr
   return [tf,{
    timeframe:tf,grid:f.grid,data_quality:f.data_quality,warnings:f.warnings,last_closed_at:f.last_closed_at,closed_candles:f.closed_candles,
    last_closed_candles:f.ohlc.slice(-candles).map(b=>({time:b.time,closed_at:b.end,open:b.open,high:b.high,low:b.low,close:b.close})),
-   dealing_range:dr?{active_dr:dr.active_dr,htf_priority:dr.htf_priority,status:dr.status,current:dr.current,current_h4_position:dr.current_h4_position,reference:dr.reference,
+   dealing_range:dr?{active_dr:dr.active_dr,selection_status:dr.selection_status,balance_status:dr.balance_status,balanced_at:dr.balanced_at,htf_priority:dr.htf_priority,status:dr.status,current:dr.current,current_h4_position:dr.current_h4_position,reference:dr.reference,
     premium_discount:premiumDiscount({...dr,explicit_range:core.dealing_ranges.find(r=>r.timeframe===tf)?.explicit_range},nearby?.block.reference.price??null)}:null,
    levels:n?{above:n.above.map(withUrl(tf)),below:n.below.map(withUrl(tf)),at_price:n.at_price.map(withUrl(tf)),eligible:n.eligible,omitted:eligible-included}:null,
    approach:available?approach(core,tf,atr?.value??null,n):null,

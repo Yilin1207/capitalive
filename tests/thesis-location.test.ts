@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 import {buildPaEngine, type PaEvidence} from '../lib/pa-engine/core';
-import {activeThesisRange, idmItems, thesisLocation, thesisRanges} from '../lib/pa-engine/thesis-location';
+import {comparisonQ9Range, activeThesisRange, idmItems, thesisLocation, thesisRanges} from '../lib/pa-engine/thesis-location';
 import {TF_ORDER} from '../lib/knowledge/detectors';
 import type {Timeframe} from '../lib/candle-data';
 import {syntheticMarket} from './fixtures/jp225-synthetic';
@@ -51,16 +51,16 @@ test('Q9 uses the most recent enclosing confirmed high and low as of the request
   const high = pivot('W1','high',120,8);
   pivot('W1','low',105,10);
   pivot('W1','high',130,18);
-  assert.equal(activeThesisRange(core,'W1',time(4),100), null);
-  const r = activeThesisRange(core,'W1',time(12),100)!;
+  assert.equal(comparisonQ9Range(core,'W1',time(4),100), null);
+  const r = comparisonQ9Range(core,'W1',time(12),100)!;
   assert.equal(r.low_id,low.id);
   assert.equal(r.high_id,high.id);
   assert.equal(r.eq,100);
   assert.equal(r.position,'EQ');
   assert.equal(r.price_position_pct,50);
-  assert.equal(thesisLocation(core).location.priority_tf, 'W1');
+  assert.equal(thesisLocation(core).location.priority_tf,null,'Q9 comparison cannot promote an ambiguous active range');
   core.frames.W1.ohlc.at(-1)!.segment = 1;
-  assert.equal(activeThesisRange(core,'W1',time(20),100),null);
+  assert.equal(comparisonQ9Range(core,'W1',time(20),100),null);
 });
 
 test('a valid explicit pair wins, a later closed break withdraws it, and an outside bar cannot supply an ordered leg', () => {

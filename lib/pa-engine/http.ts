@@ -1,7 +1,8 @@
 import {DETAIL_TFS} from '../knowledge/detectors';
 import {hourlyExecution} from './hourly-execution';
 import {eventItems} from './thesis-observations';
-import {activeThesisRange,idmItems,thesisRanges} from './thesis-location';
+import {balanceFields} from './report';
+import {activeThesisRange,comparisonQ9Range,idmItems,thesisRanges} from './thesis-location';
 import 'server-only';
 import {reconcileOhlc} from './coverage';
 import {HistoryCache} from '../history-cache';
@@ -98,8 +99,17 @@ export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'c
   const market=symbol as typeof ACTIVE_RESEARCH_SYMBOLS[number];
   const ranges:Partial<Record<Timeframe,{high_id:string;low_id:string}>>={};
   for(const t of requestedFrames){const hi=p.get(t==='H4'?'high_id':t.toLowerCase()+'_high_id'),lo=p.get(t==='H4'?'low_id':t.toLowerCase()+'_low_id');if(hi||lo){if(!hi||!lo)return fail('INVALID_RANGE_SELECTION');ranges[t]={high_id:hi,low_id:lo};}}
+  const seeds:typeof ranges={};
+  for(const t of requestedFrames){
+   const prefix=t==='H4'?'':t.toLowerCase()+'_';
+   const high=p.get(prefix+'seed_high_id'),low=p.get(prefix+'seed_low_id');
+   if(high!==null || low!==null){
+    if(t==='H1'||!high||!low||ranges[t])return fail('INVALID_RANGE_SELECTION');
+    seeds[t]={high_id:high,low_id:low};
+   }
+  }
   let store=stores.get(deps);if(!store){store=snapshotCache();stores.set(deps,store);}
-  const scope=JSON.stringify([market,side,ranges,asof,grid,hourly]);
+  const scope=JSON.stringify([market,side,ranges,seeds,asof,grid,hourly]);
   let saved=store.recent.get(scope);
   const policy=freshnessPolicy(process.env);
   // A pinned detail page can continue reading its immutable closed bars.
@@ -121,8 +131,8 @@ export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'c
     return frames;
    },now,forceFrames);
    if(forceFrames || !saved || saved.data!==data){
-    const core=buildPaEngine(data,side as PriceSide,{...(asof?{as_of:asof}:{}),ranges});
-    if(requestedFrames.some(t=>ranges[t]&&core.frames[t].range_selection_error))return fail('INVALID_RANGE_SELECTION');
+    const core=buildPaEngine(data,side as PriceSide,{...(asof?{as_of:asof}:{}),ranges,seeds});
+    if(requestedFrames.some(t=>(ranges[t]||seeds[t])&&core.frames[t].range_selection_error))return fail('INVALID_RANGE_SELECTION');
     saved={core,data,hash:snapshotHash(core)};
     if(store.recent.size>=12&&!store.recent.has(scope))store.recent.delete(store.recent.keys().next().value!);
     store.recent.set(scope,saved);
@@ -134,7 +144,7 @@ export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'c
   const commit=engineCommit();
   if(desk){
    const quote=await deps.getAnalysisQuote(market,undefined,refresh);
-   const report=buildPaReport(core,data,quote,new Date().toISOString(),commit,grid);
+   const report=buildPaReport(core,data,quote,new Date().toISOString(),commit,grid,asof??undefined);
    validatePaReport(report,symbol);
    if(view==='brief'){
     let hourly;
@@ -146,7 +156,7 @@ export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'c
       hourly=hourlyExecution(hours,core);
      }
     }
-    const maxBytes=batch?BATCH_BRIEF_MAX_BYTES:undefined,brief=buildPaBrief(report,core,origin,grid,{hourly,...(latest!==null?{candles:latest}:{}),maxBytes,selection:Object.fromEntries([...p].filter(([key])=>key==='as_of'||/^(?:(?:mn1|w1|d1)_)?(?:high|low)_id$/.test(key)))});validatePaBrief(brief,symbol,[],maxBytes);return json(brief,report.status==='ERROR'?503:200);}
+    const maxBytes=batch?BATCH_BRIEF_MAX_BYTES:undefined,brief=buildPaBrief(report,core,origin,grid,{hourly,...(latest!==null?{candles:latest}:{}),maxBytes,selection:Object.fromEntries([...p].filter(([key])=>key==='as_of'||/^(?:(?:mn1|w1|d1)_)?(?:seed_)?(?:high|low)_id$/.test(key)))});validatePaBrief(brief,symbol,[],maxBytes);return json(brief,report.status==='ERROR'?503:200);}
    return json(report,report.status==='ERROR'?503:200);
   }
   if(!core.frames[tf as Timeframe].closed_candles && (view==='candles'||p.has('timeframe')))return fail('NO_CLOSED_BARS',503);
@@ -163,8 +173,10 @@ export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'c
    const items=all.slice(offset,offset+limit);
    result={...base,schema_version:'pa-thesis-page-v1',timeframe:tf,section,items,total:all.length,offset,next_offset:offset+items.length<all.length?offset+items.length:null,complete:items.length===all.length};
   }else if(p.get('view')==='structure'){
-   const q9=thesisRanges(core);
-   result={...base,schema_version:'pa-structure-v6',timeframe:tf,market_structure:core.market_structure[tf as Timeframe],dealing_ranges:core.dealing_ranges.filter(r=>r.timeframe===tf).map(r=>({...r,active_dr:hourly && r.reference.price!==null?activeThesisRange(core,r.timeframe,core.evaluated_through,r.reference.price):q9.active_dr[r.timeframe],htf_priority:q9.priority_tf===r.timeframe})),definitions:core.definitions,omitted:0};
+   const ranges=thesisRanges(core);
+   result={...base,schema_version:'pa-structure-v6',timeframe:tf,market_structure:core.market_structure[tf as Timeframe],dealing_ranges:core.dealing_ranges.filter(r=>r.timeframe===tf).map(({balance,...r})=>({...r,...balanceFields(balance),
+    ...(balance && core.frames.H4.ohlc.length?{comparison_q9:comparisonQ9Range(core,r.timeframe,core.evaluated_through,core.frames.H4.ohlc.at(-1)!.close)}:{}),
+    active_dr:hourly && r.reference.price!==null?activeThesisRange(core,r.timeframe,core.evaluated_through,r.reference.price):ranges.active_dr[r.timeframe],htf_priority:ranges.priority_tf===r.timeframe})),definitions:core.definitions,omitted:0};
   }else if(p.get('view')==='interactions'){
    if(id&&!core.evidence.some(e=>e.id===id))return fail('EVIDENCE_NOT_IN_SNAPSHOT',404);
    const all=id?interactionsForEvidence(core,id):hourly?core.cross_timeframe_interactions.filter(i=>i.timeframe===tf):core.cross_timeframe_interactions,items=all.slice(offset,offset+limit);

@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import type {CandleResponse,PriceSide,Timeframe} from '../candle-data';
 import {closedFrame,type Frame,type Bar} from '../knowledge/data';
 import {TF_ORDER,DETAIL_TFS,detectFractals,detectFvg,detectRaids,detectRejectionBlocks,detectSnr,detectIdm,selectRange,pivotLevels,type Finding,type KeyLevel} from '../knowledge/detectors';
+import {selectBalancedRange} from './balanced-range';
 import {detectDealingRange} from '../knowledge/dealing-range';
 import {assessLevel,contextualLevels,type LevelState} from '../knowledge/level-state';
 import {fvgTestTimeline} from '../knowledge/fvg-remaining';
@@ -10,8 +11,8 @@ import type {BarGrid} from '../ny-grid';
 /** Grid of the bars actually analysed; captures without metadata.grid are on the provider UTC grid. */
 export const barGrid=(d:CandleResponse):BarGrid=>d.metadata.grid??(d.timeframe==='MN1'?'utc_calendar':d.timeframe==='W1'?'utc_week':'utc');
 
-export const PA_ENGINE_REVISION='pa-only-6.1.0';
-export type PaOptions={as_of?:string;ranges?:Partial<Record<Timeframe,{high_id:string;low_id:string}>>};
+export const PA_ENGINE_REVISION='pa-only-6.1.1';
+export type PaOptions={as_of?:string;seeds?:Partial<Record<Timeframe,{high_id:string;low_id:string}>>;ranges?:Partial<Record<Timeframe,{high_id:string;low_id:string}>>};
 export type PaEvidence=Finding&{
  symbol:string;price_side:PriceSide;bounds:{lower:number;upper:number}|null;remaining_bounds:{lower:number;upper:number}|null;
  formation_status:'CONFIRMED'|'NEEDS_SPECIFICATION';lifecycle:LevelState|null;
@@ -96,10 +97,20 @@ export function buildPaEngine(data:Record<Timeframe,CandleResponse>,side:PriceSi
  const rows=bases.map(({tf,frame,pivots,fvg})=>{
   const context=levels.filter(l=>order.indexOf(l.timeframe)<=order.indexOf(tf));
   const explicit=selectRange(frame,pivots,options.ranges?.[tf]);
-  const detected=detectDealingRange(frame,pivots,context);
+  const seed=options.seeds?.[tf];
+  const seedError=seed?selectRange(frame,pivots,seed).reason:null;
+  const balance=tf==='H1'||explicit.range?null:selectBalancedRange(frame.bars,pivots,asOf,seed);
+  const a=balance?.active;
+  const detected=balance?{
+    revision:'balance-gated-dr',status:a?'ESTABLISHED':balance.selection_status,current:a?{
+      high_id:a.high_id,low_id:a.low_id,lower:a.low,upper:a.high,equilibrium:a.eq,confirmed_at:a.confirmed_at}:null,
+    automatic_selection:!seed && !!a,selection_scope:'OBSERVED_CONTIGUOUS_HISTORY',reason:balance.selection_status,
+    premium_discount:a && frame.bars.length?(frame.bars.at(-1)!.close<a.eq?'DISCOUNT':frame.bars.at(-1)!.close>a.eq?'PREMIUM':'EQUILIBRIUM'):null,
+    internal_fractal_ids:balance.idm.map(p=>p.id),narrative_confirmed:false,significance:'REVIEW_REQUIRED'
+  }:detectDealingRange(frame,pivots,context);
   const {narrative_confirmed,significance,...dr}=detected;void narrative_confirmed;void significance;
   const findings=[...pivots,...fvg.findings,...detectRaids(frame,pivots),...detectRejectionBlocks(frame,context,'PA_ONLY'),...detectSnr(frame,context,levels,false,'PA_ONLY'),...detectIdm(frame,pivots,context),...explicit.findings].map(observation);
-  return {tf,frame,pivots,findings,dr,explicit};
+  return {tf,frame,pivots,findings,dr,balance,explicit,seedError};
  });
  const findings=rows.flatMap(r=>r.findings),detected=[...levels,...contextualLevels(findings)],byId=new Map(detected.map(l=>[l.id,l]));
  const through=order.flatMap(tf=>frames[tf].bars.at(-1)?.end??[]).sort().at(-1)??asOf;
@@ -111,7 +122,7 @@ export function buildPaEngine(data:Record<Timeframe,CandleResponse>,side:PriceSi
   const bounds=boundsOf(f,l),remaining=raw?.state==='BROKEN'?null:l?.kind==='FVG'?raw?.fill?.remaining??null:bounds;
   return {...f,symbol:data.H4.symbol,price_side:side,bounds,remaining_bounds:remaining,formation_status:f.state==='NEEDS_SPECIFICATION'?'NEEDS_SPECIFICATION':'CONFIRMED',lifecycle,role_status:raw?.role_status??'UNVERIFIED',current_role:role,formation_role:l?.role??null,evaluated_through:through,limitations:[...new Set([...f.counterarguments,...frames[f.timeframe].warnings,...(raw?.counterarguments??[])])]};
  });
- const outputFrames=Object.fromEntries(rows.map(({tf,frame,findings,explicit})=>[tf,{timeframe:tf,grid:barGrid(data[tf]),as_of:asOf,data_quality:frame.status,warnings:frame.warnings,diagnostics:frame.diagnostics??[],last_closed_at:frame.bars.at(-1)?.end??null,closed_candles:frame.bars.length,ohlc:frame.bars,evidence_ids:findings.map(f=>f.id),calendar:calendarDiagnostics(data[tf]),ohlc_validation:verifyOhlc(data[tf],side,asOf),range_selection_error:options.ranges?.[tf]?explicit.reason:null}])) as Record<Timeframe,{timeframe:Timeframe;grid:BarGrid;as_of:string;data_quality:Frame['status'];warnings:string[];diagnostics:NonNullable<Frame['diagnostics']>;last_closed_at:string|null;closed_candles:number;ohlc:Bar[];evidence_ids:string[];calendar:ReturnType<typeof calendarDiagnostics>;ohlc_validation:ReturnType<typeof verifyOhlc>;range_selection_error:string|null}>;
+ const outputFrames=Object.fromEntries(rows.map(({tf,frame,findings,explicit,seedError})=>[tf,{timeframe:tf,grid:barGrid(data[tf]),as_of:asOf,data_quality:frame.status,warnings:frame.warnings,diagnostics:frame.diagnostics??[],last_closed_at:frame.bars.at(-1)?.end??null,closed_candles:frame.bars.length,ohlc:frame.bars,evidence_ids:findings.map(f=>f.id),calendar:calendarDiagnostics(data[tf]),ohlc_validation:verifyOhlc(data[tf],side,asOf),range_selection_error:options.ranges?.[tf]?explicit.reason:seedError}])) as Record<Timeframe,{timeframe:Timeframe;grid:BarGrid;as_of:string;data_quality:Frame['status'];warnings:string[];diagnostics:NonNullable<Frame['diagnostics']>;last_closed_at:string|null;closed_candles:number;ohlc:Bar[];evidence_ids:string[];calendar:ReturnType<typeof calendarDiagnostics>;ohlc_validation:ReturnType<typeof verifyOhlc>;range_selection_error:string|null}>;
  const marketStructure=Object.fromEntries(rows.map(({tf,frame,pivots,dr})=>[tf,{liquidity_position_context:dr.status==='ESTABLISHED'&&dr.current?{high_id:dr.current.high_id,low_id:dr.current.low_id,confirmed_at:dr.current.confirmed_at,evaluated_through:frame.bars.at(-1)?.end??asOf,scope:'CURRENT_ESTABLISHED_DR',semantics:'PRICE_POSITION_ONLY_NOT_AVAILABLE_LIQUIDITY_OR_IDM'}:null,fractal_sequence:pivots.map(p=>({id:p.id,polarity:p.polarity,price:p.price,origin:p.origin,confirmed_at:p.confirmed_at,segment:p.segment,range_position:dr.status!=='ESTABLISHED'||!dr.current?'UNVERIFIED':p.price===dr.current.lower||p.price===dr.current.upper?'BOUNDARY':p.price>dr.current.lower&&p.price<dr.current.upper?'INTERNAL':'EXTERNAL'})),swing_sequence:swingSequence(pivots),structural_boundaries:dr.current?{high_id:dr.current.high_id,low_id:dr.current.low_id,lower:dr.current.lower,upper:dr.current.upper}:null,observed_closes:dr.current?frame.bars.filter(b=>b.time>=dr.current!.confirmed_at&&(b.close<dr.current!.lower||b.close>dr.current!.upper)).map(b=>({time:b.time,closed_at:b.end,close:b.close,relative_to_range:b.close<dr.current!.lower?'BELOW':'ABOVE'})):[],interpretation:'HISTORICAL_OBSERVATIONS_ONLY'}]));
  const lifecycleEvents=evidence.flatMap(e=>{const s=e.lifecycle;if(!s)return [];return [s.first_raid,s.last_test,s.reaction,s.lower_tf_breach].filter((x):x is NonNullable<typeof x>=>!!x).map(x=>({evidence_id:e.id,...x}));});
  const interactions=findings.flatMap(f=>['kl_id','pivot_id','poi_id','rb_liquidity_id','rb_fvg_id','snr_x1_fvg_id','snr_opposing_kl_id'].flatMap(key=>{
@@ -119,9 +130,9 @@ export function buildPaEngine(data:Record<Timeframe,CandleResponse>,side:PriceSi
   return target&&target.timeframe!==f.timeframe?[{evidence_id:f.id,related_id:target.id,relationship:key,timeframe:f.timeframe,related_timeframe:target.timeframe,confirmed_at:f.confirmed_at}]:[];
  }));
  const warnings=[...new Set(order.flatMap(tf=>frames[tf].warnings))];
- const fingerprint=createHash('sha256').update(JSON.stringify({revision:PA_ENGINE_REVISION,side,as_of:asOf,frames:outputFrames,ranges:options.ranges??{}})).digest('hex');
- return {schema_version:'pa-engine-v6' as const,mode:'PA_ONLY' as const,revision:PA_ENGINE_REVISION,symbol:data.H4.symbol,side,as_of:asOf,evaluated_through:through,input_sha256:fingerprint,frames:outputFrames,evidence,market_structure:marketStructure,
-  dealing_ranges:rows.map(({tf,dr,explicit})=>({timeframe:tf,...dr,explicit_range:explicit.range,reference:{price:frames[tf].bars.at(-1)?.close??null,at:frames[tf].bars.at(-1)?.end??null,basis:'LAST_CLOSED_OWN_TF' as const},current_h4_position:dr.status==='ESTABLISHED'&&dr.current&&frames.H4.bars.length?(frames.H4.bars.at(-1)!.close<dr.current.lower||frames.H4.bars.at(-1)!.close>dr.current.upper?'OUTSIDE':frames.H4.bars.at(-1)!.close<dr.current.equilibrium?'DISCOUNT':frames.H4.bars.at(-1)!.close>dr.current.equilibrium?'PREMIUM':'EQUILIBRIUM'):null})),
+ const fingerprint=createHash('sha256').update(JSON.stringify({revision:PA_ENGINE_REVISION,side,as_of:asOf,frames:outputFrames,ranges:options.ranges??{},seeds:options.seeds??{}})).digest('hex');
+ return {schema_version:'pa-engine-v6' as const,mode:'PA_ONLY' as const,revision:PA_ENGINE_REVISION,symbol:data.H4.symbol,side,as_of:asOf,evaluated_through:through,input_sha256:fingerprint,dr_seeds:options.seeds,frames:outputFrames,evidence,market_structure:marketStructure,
+  dealing_ranges:rows.map(({tf,dr,explicit,balance})=>({timeframe:tf,...dr,balance,explicit_range:explicit.range,reference:{price:frames[tf].bars.at(-1)?.close??null,at:frames[tf].bars.at(-1)?.end??null,basis:'LAST_CLOSED_OWN_TF' as const},current_h4_position:dr.status==='ESTABLISHED'&&dr.current&&frames.H4.bars.length?(frames.H4.bars.at(-1)!.close<dr.current.lower||frames.H4.bars.at(-1)!.close>dr.current.upper?'OUTSIDE':frames.H4.bars.at(-1)!.close<dr.current.equilibrium?'DISCOUNT':frames.H4.bars.at(-1)!.close>dr.current.equilibrium?'PREMIUM':'EQUILIBRIUM'):null})),
   lifecycle_events:lifecycleEvents,cross_timeframe_interactions:interactions,coverage:{evidence_total:evidence.length,closed_candles_total:order.reduce((n,tf)=>n+frames[tf].bars.length,0),history_complete:false,scope:'FINITE_CLOSED_PROVIDER_WINDOW',interaction_history:'SUMMARY_EVENTS; FULL_OBSERVED_CONTACTS_BY_EVIDENCE_ID'},warnings,omitted:{evidence:0,ohlc:0,interaction_history:'FULL_CONTACTS_REQUIRE_EVIDENCE_DETAIL'},data_quality:order.some(tf=>frames[tf].status==='UNVERIFIED')?'UNVERIFIED':'PARTIAL',
   definitions:{fractal:'AUTHOR_FRACTAL_3_ONLY',idm:'FRACTAL_INSIDE_ACTIVE_DR',compression_lrl:'NEEDS_SPECIFICATION',approach_character:'FACTS_ONLY_THRESHOLDS_NEEDS_SPECIFICATION',strong_high_low:'RULEBOOK_Q10',internal_external_liquidity:'GEOMETRIC_POSITION_RELATIVE_TO_ESTABLISHED_DR_ONLY',significance:'NOT_EVALUATED',numerical_strength_thresholds:'DISABLED',independent_ohlc_price_validation:'NOT_AVAILABLE'},trading_enabled:false};
 }

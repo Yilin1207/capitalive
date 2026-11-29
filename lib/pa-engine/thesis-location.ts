@@ -1,4 +1,5 @@
-﻿import type {Timeframe} from '../candle-data';
+﻿import {selectBalancedRange} from './balanced-range';
+import type {Timeframe} from '../candle-data';
 import {TF_ORDER} from '../knowledge/detectors';
 import {INSTRUMENTS, type AnalysisSymbol} from '../technical-analysis';
 import {atrD1, ATR_D1_PERIOD} from './brief-facts';
@@ -28,7 +29,7 @@ function swingsAt(core:PaEngine, tf:Timeframe, at:string) {
 
 /** Q9. Swing boundaries describe structure. Their current liquidity state is independent.
  * At a historical cutoff, only bars and pivots available by that cutoff participate. */
-export function activeThesisRange(core:PaEngine, tf:Timeframe, at:string, price:number) {
+export function comparisonQ9Range(core:PaEngine, tf:Timeframe, at:string, price:number) {
   if (!Number.isFinite(price) || at > core.as_of || core.frames[tf].range_selection_error) return null;
   const swings = swingsAt(core,tf,at);
   const explicit = core.dealing_ranges.find(d => d.timeframe === tf)?.explicit_range;
@@ -51,6 +52,17 @@ export function activeThesisRange(core:PaEngine, tf:Timeframe, at:string, price:
   }
   return pair(swings.find(p => p.polarity === 'high' && p.price >= price),
     swings.find(p => p.polarity === 'low' && p.price <= price),'Q9_LAST_ENCLOSING_SWINGS');
+}
+
+export function activeThesisRange(core:PaEngine,tf:Timeframe,at:string,price:number) {
+  if (!Number.isFinite(price) || at>core.as_of || core.frames[tf].range_selection_error) return null;
+  if (tf==='H1' || core.dealing_ranges.find(d=>d.timeframe===tf)?.explicit_range)
+    return comparisonQ9Range(core,tf,at,price);
+  const state=selectBalancedRange(core.frames[tf].ohlc,core.market_structure[tf].swing_sequence,at,core.dr_seeds?.[tf]);
+  const r=state.active;
+  if (!r) return null;
+  const zone=price<r.eq?'DISCOUNT' as const:price>r.eq?'PREMIUM' as const:'EQ' as const;
+  return {...r,timeframe:tf,selection:state.selection,position:zone,zone,price_position_pct:round(100*(price-r.low)/(r.high-r.low))};
 }
 
 export type ActiveRange = NonNullable<ReturnType<typeof activeThesisRange>> & {htf_priority:boolean};

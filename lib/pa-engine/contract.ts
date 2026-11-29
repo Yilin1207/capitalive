@@ -77,8 +77,9 @@ export function validatePaBrief(value:unknown,symbol?:string,secrets:string[]=[]
  if(b.h1_execution!==undefined){
   const h=b.h1_execution;
   if(!b.observations_available){if(h!==null)fail();}
-  else if(!h||h.as_of!==b.as_of||!['PARTIAL','STALE','UNAVAILABLE'].includes(h.status))fail();
-  else if(h.status==='PARTIAL'){
+  else if(!h||h.as_of!==b.as_of||!['OK','PARTIAL','STALE','UNAVAILABLE'].includes(h.status))fail();
+  else if(h.status==='OK'||h.status==='PARTIAL'){
+   if(!strings(h.warnings)||h.status!==(h.warnings.length?'PARTIAL':'OK'))fail();
    if(h.symbol!==b.symbol||h.price_side!==b.price_side||h.timeframe!=='H1'||!date(h.last_closed_at)||h.last_closed_at>b.as_of||
     !/^[a-f0-9]{64}$/.test(h.snapshot_sha256)||!Array.isArray(h.last_closed_candles)||h.last_closed_candles.length<1||
     h.last_closed_candles.length>12||h.last_closed_candles.at(-1).closed_at!==h.last_closed_at)fail();
@@ -102,7 +103,11 @@ export function validatePaBrief(value:unknown,symbol?:string,secrets:string[]=[]
    for(const tf of tfs){
     const d=ranges[tf];
     if(d===null)continue;
-    if(!d||d.timeframe!==tf||d.htf_priority!==(tf===priority)||!finite(d.low)||!finite(d.high)||d.low>=d.high||!finite(d.eq)||Math.abs(d.eq-(d.low+d.high)/2)>1e-8||!['PREMIUM','DISCOUNT','EQ'].includes(d.zone)||!finite(d.price_position_pct)||d.price_position_pct<0||d.price_position_pct>100)fail();
+    if(!d||d.timeframe!==tf||d.htf_priority!==(tf===priority)||!finite(d.low)||!finite(d.high)||d.low>=d.high||!finite(d.eq)||Math.abs(d.eq-(d.low+d.high)/2)>1e-8||!['PREMIUM','DISCOUNT','EQ'].includes(d.zone)||!finite(d.price_position_pct)||(d.selection!=='BALANCE_GATED_DR'&&(d.price_position_pct<0||d.price_position_pct>100)))fail();
+    if(d.selection==='BALANCE_GATED_DR'){
+     const ref=x.location.reference?.price;
+     if(!finite(ref)||Math.abs(d.price_position_pct-100*(ref-d.low)/(d.high-d.low))>1e-8||d.zone!==(ref<d.eq?'DISCOUNT':ref>d.eq?'PREMIUM':'EQ'))fail();
+    }
    }
    for(const tf of ['D1','W1']){
     const s=x.strength[tf], ratio=s.overlap_ratio;
