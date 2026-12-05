@@ -57,7 +57,6 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
   const [engine, setEngine] = useState<{scope:string;elements:ChartElement[];failed:boolean}|null>(null);
   const scope = new URLSearchParams({symbol,timeframe}).toString();
   const currentEngine = engineVisible && engine?.scope === scope ? engine : null;
-  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [data, setData] = useState<CandleResponse | null>(null);
   const [selected, setSelected] = useState<Candle | null>(null);
   const [error, setError] = useState("");
@@ -240,9 +239,6 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
     </p>}
     {data?.metadata.insufficient_history && <p className="data-warning">Доступно меньше валидных свечей, чем запрошено: {data.metadata.returned} из {data.metadata.requested}.</p>}
     {(missingSide > 0 || (data?.metadata.discarded_rows ?? 0) > 0 || (data?.metadata.discarded_sides ?? 0) > 0) && <p className="data-warning">Проверка данных: пропущено строк — {data?.metadata.discarded_rows}; некорректных сторон — {data?.metadata.discarded_sides}; свечей без {side.toUpperCase()} — {missingSide}. Пропуски не заполняются.</p>}
-    {legacyAnalysis && data && <details className="legacy-analysis" open={analysisOpen} onToggle={event => setAnalysisOpen(event.currentTarget.open)}>
-      <summary>Детальный технический анализ</summary>
-      {analysisOpen && <AnalysisChart data={data} side={side} />}
-    </details>}
+    {legacyAnalysis && data && <AnalysisChart data={data} side={side} />}
   </section>;
 }

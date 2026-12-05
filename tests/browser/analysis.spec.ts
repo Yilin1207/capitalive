@@ -16,7 +16,6 @@ test("recorded real MN1: layer switches, side, symbol, PNG link, errors and mobi
   await page.goto("/");
   await expect(page.locator(".chart-message[role=alert]")).toContainText("Fixture includes MN1 only");
   await page.getByRole("button", { name: "MN1", exact: true }).click();
-  await page.getByText("Детальный технический анализ", {exact:true}).click();
   const panel = page.getByRole("region", { name: "Техническая структура Capitalive" });
   await expect(panel).toBeVisible();
   await expect(panel.locator("svg")).toContainText("NAS100 · MN1 · BID");
@@ -48,7 +47,6 @@ test("H4 explicit range updates exact EQ and both API links; reset restores auto
   await page.route("**/api/candles?**", route => route.fulfill({ json: data }));
   await page.goto("/");
   const panel = page.getByRole("region", { name: "Техническая структура Capitalive" });
-  await page.getByText("Детальный технический анализ", {exact:true}).click();
   await panel.getByRole("combobox", { name: "H4 Fractal High", exact: true }).selectOption(pair.high!.id);
   await panel.getByRole("combobox", { name: "H4 Fractal Low", exact: true }).selectOption(pair.low!.id);
   await panel.locator("summary").click();

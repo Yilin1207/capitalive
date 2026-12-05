@@ -189,14 +189,26 @@ test("owner deletes a D1 drawing from W1 and controls clears by anchor or by ass
   await expect(page.getByRole("button",{name:"Выйти",exact:true})).toBeVisible();
   expect(ownerChecks).toBeGreaterThanOrEqual(3);
   for(const tf of ["H4","W1"]) {
-    await page.getByRole("button",{name:tf,exact:true}).click();
+    const scopeLoaded = (path:string) => page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === path && url.searchParams.get("symbol") === "NAS100" &&
+        url.searchParams.get("timeframe") === tf && response.status() === 200;
+    });
+    await Promise.all([scopeLoaded("/api/candles"), scopeLoaded("/api/drawings"),
+      page.getByRole("button",{name:tf,exact:true}).click()]);
+    await expect(page.locator(".ohlc strong")).toHaveText("NAS100 · " + tf + " · BID");
+    await expect(page.locator(".chart-note").first()).toContainText(frames[tf].candles.length + " свечей");
     await expect(page.locator(".claude-list summary")).toContainText("2");
-    await expect.poll(()=>pinkLine(page)).not.toBeNull();
-    const line = (await pinkLine(page))!;
-    const pane = (await page.locator(".chart-canvas").boundingBox())!;
-    await page.mouse.move(pane.x + line.min + 0.5,pane.y + pane.height / 2);
     const opening = frames[tf].candles.filter(c=>c.time <= bar.time).at(-1)!.time;
-    await expect(page.locator(".chart-info")).toContainText(opening.replace("T"," ").replace(".000Z"," UTC"));
+    // The lightweight-charts canvas is redrawn on its own animation frame after React commits.
+    // Re-read the raster each time: the old H4 x coordinate corresponds to a different week on W1.
+    await expect.poll(async () => {
+      const line = await pinkLine(page);
+      const pane = await page.locator(".chart-canvas").boundingBox();
+      if (!line || !pane) return "";
+      await page.mouse.move(pane.x + line.min + 0.5,pane.y + pane.height / 2);
+      return page.locator(".chart-info").innerText();
+    }).toContain(opening.replace("T"," ").replace(".000Z"," UTC"));
     await expect(page.locator('[data-drawing-id="'+created.id+'"] small')).toContainText("D1");
     await expect(page.locator('[data-drawing-id="'+limited.id+'"]')).toHaveCount(0);
   }

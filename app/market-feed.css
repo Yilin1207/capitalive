@@ -63,6 +63,4 @@ footer { color: #73879f; font-size: 11px; line-height: 1.8; }
 .claude-dialog fieldset p, .chart-source { color: #a8b8cd; font-size: 12px; }
 .drawing-delete-one { font-size: 19px; line-height: 16px; color: #ffa8b0; }
 .claude-list button { text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
-.legacy-analysis { padding: 10px 20px; }
-.legacy-analysis > summary { color:#a8b8cd; font-size:13px; cursor:pointer; }
 .chart-canvas:focus-visible { outline: 1px solid #58d9b6; outline-offset: -1px; }
