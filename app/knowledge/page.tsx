@@ -1,5 +1,4 @@
 import { searchKnowledge } from "@/lib/knowledge/rules";
-import "../market-feed.css";
 export default async function KnowledgePage({
   searchParams,
 }: {
@@ -8,24 +7,23 @@ export default async function KnowledgePage({
   const { q = "" } = await searchParams,
     { documents, rules, coverage } = searchKnowledge(q.slice(0, 200));
   return (
-    <main style={{ overflowWrap: "anywhere" }}>
-      <div className="eyebrow">CAPITALIVE · THE EDGE</div>
-      <h1>Knowledge Base</h1>
+    <main className="knowledge-page">
+      <h1>База знаний <span className="title-detail">THE EDGE</span></h1>
       <p>
         Оригинальные спецификации и ссылки на приватные первоисточники.
         Прочитанный материал, работающий детектор и доказанная торговая
         эффективность — разные статусы.
       </p>
       <nav className="api-links">
-        <a href="/">Графики</a>
-        <a href="/intelligence">Анализ по правилам</a>
         <a href="/api/knowledge">JSON и покрытие</a>
       </nav>
-      <p>
-        Импортировано {coverage.imported}/{coverage.expected}; правил{" "}
-        {coverage.rules}; формализовано {coverage.formalized}; протестировано{" "}
-        {coverage.tested}; VALIDATED: {coverage.validated}.
-      </p>
+      <ul className="coverage-counts" aria-label="Покрытие базы знаний">
+        <li>Импортировано <strong>{coverage.imported}/{coverage.expected}</strong></li>
+        <li>Правил <strong>{coverage.rules}</strong></li>
+        <li>Формализовано <strong>{coverage.formalized}</strong></li>
+        <li>Протестировано <strong>{coverage.tested}</strong></li>
+        <li>VALIDATED <strong>{coverage.validated}</strong></li>
+      </ul>
       <p>
         Изображения проверены: {coverage.images_reviewed}/
         {coverage.images_total}. Walk-forward / OOS: {coverage.out_of_sample}.
