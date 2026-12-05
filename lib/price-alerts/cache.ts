@@ -7,7 +7,7 @@ import type {AlertRoster} from './monitor';
 type Cache = Pick<ReturnType<typeof getCache>, 'get' | 'set'>;
 const ttl = 2 * 3600;
 
-export const alertCache = () => getCache({namespace:`capitalive-alerts-v1-${drawingNamespace()}`});
+export const alertCache = () => getCache({namespace:`capitalive-alerts-v1-${drawingNamespace()}-${process.env.VERCEL_DEPLOYMENT_ID ?? 'local'}`});
 
 export function withRosterCache(cache: Cache) {
   return {

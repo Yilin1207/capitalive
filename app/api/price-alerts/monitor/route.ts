@@ -1,5 +1,5 @@
 import {authorizeChartOwner} from '@/lib/chart-mcp/auth';
-import {ensureAlertMonitor, readAlertMonitorStatus} from '@/lib/price-alerts/schedule';
+import {ensureAlertMonitor, readAlertMonitorStatus, readAlertMonitorWake} from '@/lib/price-alerts/schedule';
 
 export const runtime = 'nodejs';
 export const preferredRegion = 'iad1';
@@ -10,7 +10,8 @@ export async function GET(request: Request) {
   const denied = authorizeChartOwner(request);
   if (denied) return denied;
   try {
-    return Response.json({last_run: await readAlertMonitorStatus()}, {headers});
+    const [last_run, last_wake] = await Promise.all([readAlertMonitorStatus(), readAlertMonitorWake()]);
+    return Response.json({last_run, last_wake}, {headers});
   } catch {
     return Response.json({error:'Monitor status unavailable.'}, {status:503, headers});
   }
