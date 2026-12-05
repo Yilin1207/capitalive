@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CandlestickSeries, ColorType, CrosshairMode, createChart, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
+import { CandlestickSeries, ColorType, CrosshairMode, LineStyle, createChart, createTextWatermark, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "@/lib/candle-data";
 import AnalysisChart from "./analysis-chart";
 import { ClaudeDrawingList, DrawingActions, useChartOwner, useClaudeDrawings } from "./claude-layer";
 import { claudePrimitive } from "./claude-primitive";
 import { CHART_LAYERS, type ChartLayers, type ChartElement } from "@/lib/chart-mcp/chart-view";
+import { chartTheme, contrastLabel } from "@/lib/chart-mcp/theme";
 
 function utc(value: string) { return `${value.replace("T", " ").replace(".000Z", "").replace("Z", "")} UTC`; }
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 6 });
@@ -40,11 +41,11 @@ export function LinkedCandleChart({ instruments }: ChartProps) {
     else url.searchParams.delete("show_inactive");
     window.history.pushState(null, "", url);
   }
-  return <ChartPanel instruments={instruments} selection={{ symbol, timeframe, layers, showInactive }} onChange={update} />;
+  return <ChartPanel instruments={instruments} selection={{ symbol, timeframe, layers, showInactive }} grid={query.get("grid") === "true"} onChange={update} />;
 }
 
-function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartProps & {
-  selection: ChartSelection; onChange: (value: ChartSelection) => void; legacyAnalysis?:boolean;
+function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = false }: ChartProps & {
+  selection: ChartSelection; onChange: (value: ChartSelection) => void; legacyAnalysis?:boolean; grid?:boolean;
 }) {
   const { symbol, timeframe, layers, showInactive } = selection;
   const claudeVisible = layers === "claude" || layers === "all";
@@ -53,6 +54,8 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
   const { drawings, failed: drawingsFailed, remove } = useClaudeDrawings(symbol, timeframe, claudeVisible);
   const [selectedId, setSelectedId] = useState<string|null>(null);
   const selectedDrawing = drawings.find(d => d.id === selectedId) ?? null;
+  const [overflowIds, setOverflowIds] = useState<string[]>([]);
+  const overflowPlans = drawings.filter(d => d.type === "trade_plan").filter(d => overflowIds.includes(d.id));
   const owner = useChartOwner();
   const [engine, setEngine] = useState<{scope:string;elements:ChartElement[];failed:boolean}|null>(null);
   const scope = new URLSearchParams({symbol,timeframe}).toString();
@@ -70,19 +73,21 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
 
   useEffect(() => {
     if (!container.current) return;
+    const crosshairLine = { color: chartTheme.crosshair, style: LineStyle.Dashed, width: 1 as const, labelBackgroundColor: chartTheme.crosshair };
     const instance = createChart(container.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "#111a29" }, textColor: "#a8b8cd", attributionLogo: true },
-      grid: { vertLines: { color: "#1c293b" }, horzLines: { color: "#1c293b" } },
-      crosshair: { mode: CrosshairMode.Normal },
-      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2a3a51" },
-      rightPriceScale: { borderColor: "#2a3a51" },
+      layout: { background: { type: ColorType.Solid, color: chartTheme.background }, textColor: chartTheme.axis, fontSize: 12, attributionLogo: true },
+      grid: { vertLines: { visible: false, color: chartTheme.grid }, horzLines: { visible: false, color: chartTheme.grid } },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: crosshairLine, horzLine: crosshairLine },
+      timeScale: { timeVisible: true, secondsVisible: false, borderVisible: false },
+      rightPriceScale: { borderVisible: false },
       localization: { locale: "en-GB", timeFormatter: (time: Time) => typeof time === "number" ? utc(new Date(time * 1000).toISOString()) : String(time) },
     });
     chart.current = instance;
     series.current = instance.addSeries(CandlestickSeries, {
-      upColor: "#43d8b0", downColor: "#f37f89", borderVisible: false,
-      wickUpColor: "#43d8b0", wickDownColor: "#f37f89",
+      upColor: chartTheme.up, downColor: chartTheme.down, borderVisible: false,
+      wickUpColor: chartTheme.up, wickDownColor: chartTheme.down,
+      lastValueVisible: false, priceLineVisible: false,
     });
     instance.subscribeCrosshairMove(param => {
       setSelected(typeof param.time === "number" ? rows.current.get(param.time) ?? null : null);
@@ -103,6 +108,19 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
     margin(scale.width());
     return () => { scale.unsubscribeSizeChange(margin); instance.remove(); chart.current = null; series.current = null; };
   }, []);
+
+  useEffect(() => {
+    chart.current?.applyOptions({ grid: { vertLines: { visible: grid }, horzLines: { visible: grid } } });
+  }, [grid]);
+
+  useEffect(() => {
+    if (!chart.current) return;
+    const watermark = createTextWatermark(chart.current.panes()[0], {
+      horzAlign: "center", vertAlign: "center",
+      lines: [{ text: symbol + " · " + timeframe, color: "rgba(255,255,255,0.04)", fontSize: 72, fontStyle: "bold" }],
+    });
+    return () => { if (chart.current) watermark.detach(); };
+  }, [symbol, timeframe]);
 
   useEffect(() => { setSelectedId(null); }, [symbol,timeframe,claudeVisible]);
 
@@ -163,12 +181,12 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
     if (!series.current || !chart.current) return;
     rows.current = new Map();
     const currentData = data?.symbol === symbol && data.timeframe === timeframe ? data : null;
-    const plotted = (currentData?.candles ?? []).flatMap(candle => {
+    const plotted = (currentData?.candles ?? []).map(candle => {
       const open = candle.open[side], high = candle.high[side], low = candle.low[side], close = candle.close[side];
       const time = Date.parse(candle.time) / 1000 as UTCTimestamp;
-      if (open === null || high === null || low === null || close === null) return [{ time }];
+      if (open === null || high === null || low === null || close === null) return { time };
       rows.current.set(time, candle);
-      return [{ time, open, high, low, close, ...(!candle.is_closed ? { color: "#eebc61", wickColor: "#eebc61", borderColor: "#eebc61" } : {}) }];
+      return { time, open, high, low, close };
     });
     series.current.applyOptions({ priceFormat: { type: "price", precision: symbol==='JP225'?1:/USDJPY/.test(symbol) ? 3 : /EURUSD|GBPUSD/.test(symbol) ? 5 : /XAGUSD/.test(symbol) ? 3 : 2, minMove: symbol==='JP225'?0.1:/EURUSD|GBPUSD/.test(symbol) ? 0.00001 : /USDJPY|XAGUSD/.test(symbol) ? 0.001 : 0.01 } });
     series.current.setData(plotted);
@@ -178,12 +196,25 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
       chart.current.timeScale().fitContent();
       chartIdentity.current = identity;
     }
+    const latest = plotted.findLast(bar => bar.close !== undefined);
+    if (latest?.close !== undefined && latest.open !== undefined) {
+      const target = series.current;
+      const color = latest.close >= latest.open ? chartTheme.up : chartTheme.down;
+      const line = target.createPriceLine({
+        price: latest.close, color, lineWidth: 1, lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: contrastLabel(color),
+      });
+      return () => { if (series.current === target) target.removePriceLine(line); };
+    }
   }, [data, side, symbol, timeframe]);
 
   useEffect(() => {
     const target = series.current;
-    if (!target || !chart.current || !data?.candles.length || (!drawings.length && !currentEngine?.elements.length) || data.symbol !== symbol || data.timeframe !== timeframe) return;
-    const primitive = claudePrimitive(chart.current, target, data, drawings, {elements:currentEngine?.elements, showInactive, selectedId:selectedDrawing?.id});
+    if (!target || !chart.current || !data?.candles.length || (!drawings.length && !currentEngine?.elements.length) || data.symbol !== symbol || data.timeframe !== timeframe) {
+      setOverflowIds([]);
+      return;
+    }
+    const primitive = claudePrimitive(chart.current, target, data, drawings, {elements:currentEngine?.elements, showInactive, selectedId:selectedDrawing?.id, thesisOverflow:setOverflowIds});
     target.attachPrimitive(primitive);
     return () => { if (series.current === target) target.detachPrimitive(primitive); };
   }, [data, drawings, currentEngine, selectedDrawing?.id, showInactive, symbol, timeframe]);
@@ -217,6 +248,12 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
       <span>O <b>{number(candle?.open[side])}</b></span><span>H <b>{number(candle?.high[side])}</b></span>
       <span>L <b>{number(candle?.low[side])}</b></span><span>C <b>{number(candle?.close[side])}</b></span>
     </div>
+    {overflowPlans.length > 0 && <div className="chart-theses">
+      {overflowPlans.map(plan => <button key={plan.id} type="button" aria-pressed={selectedId === plan.id} onClick={() => setSelectedId(plan.id)}>
+        <strong>Тезис · {plan.anchor_timeframe ?? plan.timeframe} · RR {Number(plan.rr.toFixed(2))}</strong>
+        <span>{plan.thesis}</span>
+      </button>)}
+    </div>}
     <div className="chart-wrap">
       <div ref={container} tabIndex={0} className="chart-canvas" aria-label={`${symbol} ${timeframe}, цены ${side}, время UTC`} />
       {loading && <div className="chart-message" role="status">Загрузка свечей Capital.com…</div>}
@@ -230,7 +267,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartP
       <span>Загружено: {data ? utc(data.fetched_at) : "—"}</span>
     </div>
     <p className="chart-note">{data ? `${data.candles.length} свечей · ${data.epic} · ` : ""}Колесо мыши — масштаб, перетаскивание — история. Все даты в UTC. Обновление раз в минуту.</p>
-    <p className="chart-note"><span className="forming">● Янтарная свеча формируется.</span> *Статус рассчитан на момент загрузки по следующей свече или длительности периода; это не флаг закрытия от провайдера.{last && !last.is_closed ? " Последняя свеча ещё может измениться." : ""}</p>
+    <p className="chart-note">*Статус рассчитан на момент загрузки по следующей свече или длительности периода. Провайдер не передаёт флаг закрытия.{last && !last.is_closed ? " Последняя свеча ещё может измениться." : ""}</p>
     {currentPeriod && currentPeriod.status !== "present" && <p className="data-warning" role="status">
       Свеча текущего периода {utc(currentPeriod.time)} отсутствует: {currentPeriod.status === "filtered_by_validation"
         ? "строка провайдера исключена проверкой цен" : currentPeriod.status === "not_yet_fetched"

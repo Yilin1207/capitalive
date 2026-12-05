@@ -30,6 +30,7 @@ test('MCP path is fail-closed and the stateless HTTP server lists exactly the ch
   const schema = (name:string) => result.tools.find((t:{name:string})=>t.name===name).inputSchema;
   assert.equal(schema('get_chart_snapshot').properties.layers.default,'claude');
   assert.equal(schema('get_chart_snapshot').properties.show_inactive.default,false);
+  assert.equal(schema('get_chart_snapshot').properties.grid.default,false);
   for (const name of ['draw_level','mark_point','draw_dr','draw_note','draw_zone','draw_trade_plan'])
     assert.ok(schema(name).properties.visible_on);
   for (const name of ['list_drawings','clear_drawings'])

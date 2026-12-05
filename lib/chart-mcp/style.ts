@@ -1,4 +1,5 @@
 import { INSTRUMENTS } from "../technical-analysis";
+import { chartTheme, isNamedChartColor } from "./theme";
 import type { ChartDrawing, LevelRole, TradeDirection, TradePart } from "./model";
 
 type Plan = Extract<ChartDrawing, { type: "trade_plan" }>;
@@ -6,16 +7,15 @@ type Annotation = Exclude<ChartDrawing, Plan>;
 type LevelOrPoint = Extract<Annotation, { type: "level" | "point" }>;
 
 const neutral = "#d6acff";
-const roleColors = { long: "#65d7b3", short: "#f28491", B: "#e2bd75", C: "#a7b2c2" };
+const roleColors = { long: chartTheme.up, short: chartTheme.down, B: chartTheme.target, C: chartTheme.axis };
 const zoneColors = { SNR: "#e2bd75", FVG: "#71cbbb", RB: "#86b8f1", custom: neutral };
 const roleText = { A: "вход", B: "цель", C: "стоп" };
 const partRole = { entry: "A", target: "B", stop: "C" } as const;
-const basicColors = new Set("black silver gray grey white maroon red purple fuchsia green lime olive yellow navy blue teal aqua cyan orange pink violet gold magenta".split(" "));
 
 export function normalizedColor(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 8 || value !== value.trim()) return undefined;
   const color = value.toLowerCase();
-  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color) || basicColors.has(color) ? color : undefined;
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color) || isNamedChartColor(color) ? color : undefined;
 }
 
 export function formatDrawingPrice(symbol: ChartDrawing["symbol"], price: number): string {
@@ -74,9 +74,10 @@ export function drawingColor(d: Annotation): string {
 export function drawingTitle(d: Annotation): string {
   const fmt = (n: number) => formatDrawingPrice(d.symbol, n);
   if (d.type === "note") return d.text;
-  if (d.type === "zone" || d.type === "dr") {
-    const kind = d.type === "dr" ? "DR" : d.kind;
-    const [low, high] = d.type === "dr" ? [d.low, d.high] : [d.bottom, d.top];
+  if (d.type === "zone") return d.label;
+  if (d.type === "dr") {
+    const kind = "DR";
+    const {low, high} = d;
     const label = d.label.trim();
     const prices = (label.match(/\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g) ?? [])
       .map(value => Number(value.replace(/\s/g, "").replace(",", ".")));

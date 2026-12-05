@@ -97,8 +97,15 @@ const last=candles.at(-1),open=candles[0].time,entry=last.close,step=entry*0.002
 const pa=call('get_elements',{...scope,limit:10});
 assert.ok(pa.total>0 && pa.elements.every(e=>e.id && e.time && e.status));
 const baseline=await snapshot();
-assert.ok(countInk(baseline,[[68,216,178]])>10,'Missing upward candle bodies');
-assert.ok(countInk(baseline,[[239,132,145]])>10,'Missing downward candle bodies');
+assert.ok(countInk(baseline,[[38,166,154]])>10,'Missing upward candle bodies');
+assert.ok(countInk(baseline,[[242,54,69]])>10,'Missing downward candle bodies');
+const gridded=await snapshot({grid:true});
+assert.ok((await snapshot({grid:false})).equals(baseline),'Default plot must match the grid-disabled plot');
+let gridPixels=0;
+for (let i=0;i<baseline.length;i+=3) {
+  if (baseline[i]!==gridded[i] || baseline[i+1]!==gridded[i+1] || baseline[i+2]!==gridded[i+2]) gridPixels++;
+}
+assert.ok(gridPixels>2000,'grid=true must add visible grid lines across the plot');
 assert.ok(!(await snapshot({layers:'engine',show_inactive:true})).equals(baseline),'Engine layer must change a clean candle plot');
 const browser=await chromium.launch();
 try {

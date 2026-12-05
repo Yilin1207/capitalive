@@ -1,4 +1,68 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function canvasColors(page: Page) {
+  return page.locator(".chart-canvas canvas").evaluateAll(elements => {
+    const counts = { background: 0, rising: 0, falling: 0, amber: 0, grid: 0, badge: 0, rightMargin: -1 };
+    for (const element of elements) {
+      const canvas = element as HTMLCanvasElement;
+      if (canvas.height < 150 || canvas.width === 0) continue;
+      const axis = canvas.width < 200;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      let lastCandleX = -1;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] !== 255) continue;
+        const rgb = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+        if (axis) {
+          if (rgb === 0x26a69a) counts.badge++;
+        } else {
+          if (rgb === 0x16171b) counts.background++;
+          if (rgb === 0x26a69a) counts.rising++;
+          if (rgb === 0xf23645) counts.falling++;
+          if (rgb === 0xeebc61) counts.amber++;
+          if (rgb === 0x303136) counts.grid++;
+          // Vertical runs distinguish the most recent candle from the horizontal price line.
+          if ((rgb === 0x26a69a || rgb === 0xf23645) && i >= 8 * canvas.width &&
+              [1, 2].every(dy => {
+                const j = i - 4 * canvas.width * dy;
+                return data[j] === data[i] && data[j+1] === data[i+1] && data[j+2] === data[i+2];
+              })) lastCandleX = Math.max(lastCandleX, (i / 4) % canvas.width);
+        }
+      }
+      if (lastCandleX >= 0) counts.rightMargin = 1 - (lastCandleX + 1) / canvas.width;
+    }
+    return counts;
+  });
+}
+
+test("the candle pane and last-price badge keep the chart palette with either grid setting", async ({ page }) => {
+  await page.route("**/api/candles?**", route => route.fulfill({ path: "tests/fixtures/capital-NAS100-h4.json", contentType: "application/json" }));
+  await page.route("**/api/drawings?**", route => route.fulfill({ json: { drawings: [] } }));
+  await page.route("**/api/chart-elements?**", route => route.fulfill({ json: { elements: [] } }));
+  await page.goto("/chart?symbol=NAS100&tf=H4");
+  await expect(page.locator(".chart-note").first()).toContainText("240 свечей");
+  await expect.poll(async () => (await canvasColors(page)).background).toBeGreaterThan(100_000);
+  const off = await canvasColors(page);
+  expect(off.rising).toBeGreaterThan(100);
+  expect(off.falling).toBeGreaterThan(100);
+  expect(off.badge).toBeGreaterThan(100);
+  expect(off.amber).toBe(0);
+  expect(off.grid).toBe(0);
+  expect(off.rightMargin).toBeGreaterThan(0.18);
+  expect(off.rightMargin).toBeLessThan(0.22);
+
+  await page.evaluate(() => history.pushState(null, "", "?symbol=NAS100&tf=H4&grid=true"));
+  await expect.poll(async () => (await canvasColors(page)).grid).toBeGreaterThan(500);
+  await page.getByRole("button", { name: "Все", exact: true }).click();
+  await expect(page).toHaveURL(/grid=true/);
+  await expect.poll(async () => (await canvasColors(page)).grid).toBeGreaterThan(500);
+  await page.goBack();
+  await page.goBack();
+  await expect.poll(async () => (await canvasColors(page)).grid).toBe(0);
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.getByRole("button", { name: "Весь диапазон" }).click();
+  await expect.poll(async () => (await canvasColors(page)).rightMargin).toBeGreaterThan(0.18);
+  expect((await canvasColors(page)).rightMargin).toBeLessThan(0.22);
+});
 
 test("a chart link loads its requested scope first and follows changes to the query", async ({ page }) => {
   const candleRequests: string[] = [];

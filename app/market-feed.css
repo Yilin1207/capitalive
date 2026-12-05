@@ -17,9 +17,14 @@ button[aria-pressed="true"] { background: #214b48; border-color: #58d9b6; color:
 .environment { font: 700 11px ui-monospace, monospace; color: #a8b8cd; border: 1px solid #354760; border-radius: 4px; padding: 7px; margin: 0 0 5px auto; }
 .ohlc { min-height: 58px; padding: 18px 20px; display: flex; gap: 20px; flex-wrap: wrap; font: 12px ui-monospace, monospace; color: #93a6be; }
 .ohlc strong, .ohlc b { color: #e7edf6; font-weight: 500; }
-.chart-wrap { position: relative; }
+.chart-wrap { position: relative; background: #16171b; }
+.chart-theses { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 6px; background: #16171b; }
+.chart-theses button { max-width: min(100%, 32rem); padding: 6px 9px; border: 1px solid #42444b; background: #16171b; color: #d1d4dc; text-align: left; font-size: 12px; overflow-wrap: anywhere; }
+.chart-theses button[aria-pressed="true"] { border-color: #d1d4dc; }
+.chart-theses strong, .chart-theses span { display: block; }
+.chart-theses span { margin-top: 3px; white-space: pre-line; }
 .chart-canvas { height: 470px; width: 100%; }
-.chart-message { position: absolute; z-index: 2; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #111a29eb; text-align: center; padding: 24px; }
+.chart-message { position: absolute; z-index: 2; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #16171b; text-align: center; padding: 24px; }
 .chart-message p { color: #a8b8cd; }
 .chart-info { padding: 16px 20px 4px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #a8b8cd; border-top: 1px solid #26364b; }
 .chart-info b { font-weight: 500; }

@@ -59,11 +59,12 @@ export function chartMcpServer(origin:string) {
   server.registerTool('get_chart_snapshot',{
     description:'Render a PNG of Bid candles and their chart layers. Choose claude (default) for annotations, engine for detected PA, or all for both. Inactive engine elements are hidden unless show_inactive is true.',
     inputSchema:{...scope,limit:z.number().int().min(1).max(1000).default(150),
-      layers:z.enum(CHART_LAYERS).default('claude'),show_inactive:z.boolean().default(false)},annotations:read,
+      layers:z.enum(CHART_LAYERS).default('claude'),show_inactive:z.boolean().default(false),
+      grid:z.boolean().default(false).describe('Show horizontal and vertical chart grid lines.')},annotations:read,
   },async a=>{
     try {
       const {getChartSnapshot} = await import('./snapshot');
-      const png = await getChartSnapshot(a.symbol,a.timeframe,a.limit,a.layers,a.show_inactive);
+      const png = await getChartSnapshot(a.symbol,a.timeframe,a.limit,a.layers,a.show_inactive,a.grid);
       return {content:[{type:'image',mimeType:'image/png',data:png.toString('base64')}]};
     } catch (error) {
       return toolError(error);
