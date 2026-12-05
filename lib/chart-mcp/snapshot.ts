@@ -62,10 +62,14 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     const dy = highPivot ? -1 : 1;
     return `<path d="M${xx} ${y(price) + 2 * dy}l-4 ${6 * dy}h8Z" fill="${color}"/>`;
   }
+  const occupied: {left:number; right:number; top:number; bottom:number}[] = [];
   function tag(xx: number, price: number, value: string, color: string, alignRight = true, offsetY = -4) {
     if (!visible(price)) return "";
     const tx = alignRight ? xx - 4 : xx + 4;
-    return `<g stroke="#101a29" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${text(tx, clamp(y(price) + offsetY, top + 13, bottom - 2), value, color, 11, alignRight ? "end" : "start")}</g>`;
+    const baseline = clamp(y(price) + offsetY, top + 13, bottom - 2);
+    const width = Math.min(right - left, Array.from(value).length * 12);
+    occupied.push({left:alignRight ? tx - width : tx, right:alignRight ? tx : tx + width, top:baseline - 13, bottom:baseline + 3});
+    return `<g stroke="#101a29" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${text(tx, baseline, value, color, 11, alignRight ? "end" : "start")}</g>`;
   }
   function noteBox(xx: number, yy: number, value: string, color: string) {
     const maxWidth = 220, padding = 8, rowHeight = 16;
@@ -90,9 +94,20 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     const width = Math.min(maxWidth, 2 * padding + Math.max(...lines.map(measure)));
     const height = lines.length * rowHeight + 2 * padding;
     const x1 = xx + width + 8 <= right ? xx + 8 : xx - width - 8;
-    const y1 = clamp(yy - height / 2, top + 1, bottom - height - 1);
+    const preferred = clamp(yy - height / 2, top + 1, bottom - height - 1);
+    // Place the card in the nearest free vertical interval beside its anchor.
+    const obstacles = occupied.filter(box => box.left <= x1 + width && box.right >= x1).sort((a, b) => a.top - b.top);
+    let freeTop = top + 1;
+    const positions: number[] = [];
+    for (const box of obstacles) {
+      if (box.top - 4 - freeTop >= height) positions.push(clamp(preferred, freeTop, box.top - 4 - height));
+      freeTop = Math.max(freeTop, box.bottom + 4);
+    }
+    if (bottom - 1 - freeTop >= height) positions.push(clamp(preferred, freeTop, bottom - 1 - height));
+    const y1 = positions.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0] ?? preferred;
+    occupied.push({left:x1, right:x1 + width, top:y1, bottom:y1 + height});
     const edge = x1 > xx ? x1 : x1 + width;
-    return line(xx, yy, edge, yy, color) + `<circle cx="${xx}" cy="${yy}" r="2.5" fill="${color}"/>` +
+    return line(xx, yy, edge, clamp(yy, y1, y1 + height), color) + `<circle cx="${xx}" cy="${yy}" r="2.5" fill="${color}"/>` +
       `<rect x="${x1}" y="${y1}" width="${width}" height="${height}" rx="4" fill="#172235" stroke="${color}"/>` +
       lines.map((value, i) => text(x1 + padding, y1 + padding + 12 + i * rowHeight, value, color)).join("");
   }
@@ -140,12 +155,13 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     if (e.type === "DR" && e.equilibrium != null) svg.push(priceLine(x1, x2, e.equilibrium, color, "5 4"));
   }
   const labels: string[] = [];
+  const notes: Extract<ChartDrawing, {type:"note"}>[] = [];
   for (const d of drawings) {
     if (d.type === "point" || d.type === "note" || d.type === "trade_plan") {
       const xx = barX.get(d.time);
       if (xx === undefined) continue;
       if (d.type === "note") {
-        if (visible(d.price)) labels.push(noteBox(xx, y(d.price), d.text, drawingColor(d)));
+        if (visible(d.price)) notes.push(d);
         continue;
       }
       if (d.type === "point") {
@@ -191,7 +207,8 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     svg.push(line(x(i), y(c.high), x(i), y(c.low), color),
       `<rect x="${x(i) - w / 2}" y="${y(Math.max(c.open, c.close))}" width="${w}" height="${Math.max(1, Math.abs(y(c.close) - y(c.open)))}" fill="${color}"/>`);
   });
-  svg.push(pivots.join(""), labels.join(""), "</g>");
+  const cards = notes.map(note => noteBox(barX.get(note.time)!, y(note.price), note.text, drawingColor(note)));
+  svg.push(pivots.join(""), cards.join(""), labels.join(""), "</g>");
   const legend = [
     [left, "SNR", colors.SNR], [99, "FVG", colors.FVG], [169, "RB", colors.RB], [225, "DR / EQ", colors.DR],
     [320, "Fractal", colors.pivot], [414, "Swept", colors.swept], [509, "Claude drawings", colors.claude],

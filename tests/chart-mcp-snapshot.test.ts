@@ -126,6 +126,20 @@ test("a note of wide letters remains inside its card", async () => {
   assert.deepEqual(await pixelsBeside(svg), await pixelsBeside(render()));
 });
 
+test("a note near the right edge leaves the entry label visible regardless of drawing order", () => {
+  const note = { ...base, type: "note", time: candles.at(-1)!.time, price: 105,
+    text: "Test the placement of this note beside the entry label" } as const;
+  const level = { ...span, end_time: undefined, type: "level", price: 105, style: "solid", role: "A", direction: "short", label: "A" } as const;
+  for (const items of [[note, level], [level, note]]) {
+    const svg = render([], items);
+    const tag = svg.match(/<text [^>]*y="([^"]+)"[^>]*>A — вход SHORT[^<]*<\/text>/);
+    const box = svg.match(/<rect x="[^"]+" y="([^"]+)" width="[^"]+" height="([^"]+)" rx="/);
+    assert.ok(tag && box);
+    const baseline = Number(tag[1]), top = Number(box[1]), bottom = top + Number(box[2]);
+    assert.ok(bottom < baseline - 12 || top > baseline + 2, "note covers the right-edge entry label");
+  }
+});
+
 test("notes wrap text at the selected candle and suppress anchors outside the visible window", async () => {
   const note = { ...base, type: "note", time: candles[6].time, price: 105,
     text: "First <&> line\nWait for price to return to the level before the next bar closes" } as const;
