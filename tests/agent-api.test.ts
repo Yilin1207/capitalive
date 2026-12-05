@@ -163,3 +163,21 @@ test('brief batch: one response for several symbols, loaded sequentially, latest
  for(const q of ['symbols=','symbols=NAS100,NAS100','symbols=XAU','symbols=NAS100&symbol=EU50']){const r=await paHttp(req('/api/brief',q),'brief',deps);assert.equal(r.status,400,q);}
  const bad=await paHttp(req('/api/brief','symbols=NAS100&latest=51'),'brief',deps);assert.equal(bad.status,400);assert.equal((await bad.json()).error,'INVALID_PAGE');
 });
+
+test('batch retries the throttled symbol after Retry-After without rereading completed symbols',async t=>{
+ const markets=['NAS100','JP225'],samples=markets.map(s=>fixture(s));
+ t.mock.timers.enable({apis:['Date'],now:Date.parse(samples[0].asOf)});
+ const starts:string[]=[];
+ let limited=false;
+ const deps={...samples[0].deps,getCandles:async(s:string,tf:Timeframe)=>{
+  if(tf==='MN1')starts.push(s);
+  if(s==='JP225'&&!limited){limited=true;throw Object.assign(Error('cooldown'),{code:'HISTORY_RATE_LIMIT',retryAfter:1});}
+  return samples[markets.indexOf(s)].data[tf];
+ },getAnalysisQuote:async(s:string)=>samples[markets.indexOf(s)].deps.getAnalysisQuote()};
+ const started=performance.now();
+ const b=await (await paHttp(req('/api/brief','symbols=NAS100,JP225'),'brief',deps)).json();
+ assert.ok(performance.now()-started>=990);
+ assert.deepEqual(starts,['NAS100','JP225','JP225']);
+ assert.equal(b.results.JP225.http_status,200);
+ assert.ok(b.batch_sha256);
+});
