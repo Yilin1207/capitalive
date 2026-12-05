@@ -17,3 +17,13 @@ export function requestOrigin(request:Request) {
   if (loopback.test(url.host) && host && loopback.test(host)) url.host = host;
   return url.origin;
 }
+
+export function authorizeChartOwner(request: Request) {
+  const headers = { 'Cache-Control': 'no-store' };
+  const bearer = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (!validChartToken(bearer, process.env.CAPITALIVE_MCP_TOKEN))
+    return Response.json({ error: 'A valid connector token is required.' }, { status: 401, headers });
+  const origin = request.headers.get('origin');
+  if (origin && origin !== requestOrigin(request))
+    return Response.json({ error: 'Unexpected origin.' }, { status: 403, headers });
+}

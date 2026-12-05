@@ -34,7 +34,7 @@ const rolePrefix = /^([ABC])(?:\s*[-—–:·]\s*|\s+(?=(?:вход|entry|short|
 const roleWord = { A: /^(?:вход|entry)(?=\s|$)/i, B: /^(?:цель|target)(?=\s|$)/i, C: /^(?:стоп|stop)(?=\s|$)/i };
 
 // Recognize older labels with an explicit role prefix. Free-form commentary never determines direction.
-function levelRole(d: LevelOrPoint) {
+export function levelRole(d: LevelOrPoint) {
   const label = d.label.trim();
   const prefix = /^[ABC]/.test(label) ? rolePrefix.exec(label) : null;
   const legacyRole = prefix?.[1] as LevelRole | undefined;

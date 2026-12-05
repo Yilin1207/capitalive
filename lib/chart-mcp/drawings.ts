@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { ACTIVE_RESEARCH_SYMBOLS } from "../active-research-markets";
 import { archiveDatabase } from "../archive";
@@ -131,7 +131,7 @@ async function normalizeDrawing(type: DrawingType, args: Record<string, unknown>
   }
 }
 
-function namespace() {
+export function drawingNamespace() {
   const env = process.env;
   const provider = new URL(env.CAPITAL_API_BASE_URL || "https://demo-api-capital.backend-capital.com").hostname;
   let deployment: (string | undefined)[];
@@ -151,9 +151,9 @@ function namespace() {
 type Database = Awaited<ReturnType<typeof archiveDatabase>>;
 const initialized = new WeakMap<Database, Map<string,Promise<void>>>();
 
-async function drawingsDatabase() {
+export async function drawingsDatabase() {
   const db = await archiveDatabase();
-  const ns = namespace();
+  const ns = drawingNamespace();
   let namespaces = initialized.get(db);
   if (!namespaces) initialized.set(db, namespaces = new Map());
   let init = namespaces.get(ns);
@@ -182,17 +182,24 @@ async function drawingsDatabase() {
   return db;
 }
 
+async function refreshPriceAlerts() {
+  if (process.env.VERCEL_ENV !== "production" || !process.env.VERCEL_DEPLOYMENT_ID) return;
+  // The drawing is already committed. The private watchdog also reconciles after a queue outage.
+  try { await (await import("../price-alerts/schedule")).ensureAlertMonitor(); }
+  catch { console.warn({event:"price_alert_drawing_refresh_delayed"}); }
+}
 export function createDrawing<T extends DrawingType>(type: T, args: Record<string, unknown>, market?: Market): Promise<ModeledType<T>>;
 export async function createDrawing(type: DrawingType, args: Record<string, unknown>, market?: Market): Promise<ChartDrawing> {
   const drawing = await normalizeDrawing(type, args, market ?? await import("./market"));
   const db = await drawingsDatabase();
   await db.query(`INSERT INTO capital_claude_drawings (namespace, id, symbol, timeframe, created_ms, payload)
-    VALUES ($1,$2,$3,$4,$5,$6)`, [namespace(), drawing.id, drawing.symbol, drawing.timeframe, Date.now(), JSON.stringify(drawing)]);
+    VALUES ($1,$2,$3,$4,$5,$6)`, [drawingNamespace(), drawing.id, drawing.symbol, drawing.timeframe, Date.now(), JSON.stringify(drawing)]);
+  await refreshPriceAlerts();
   return drawing;
 }
 
 // Fallback also covers a preceding release writing to the same database during rollover.
-function readDrawing(payload: string): ChartDrawing {
+export function readDrawing(payload: string): ChartDrawing {
   const drawing = JSON.parse(payload) as ChartDrawing;
   drawing.anchor_timeframe ??= drawing.timeframe;
   drawing.anchor_time ??= "time" in drawing ? drawing.time : drawing.start_time;
@@ -205,7 +212,7 @@ export async function listDrawings(symbol: string, timeframe?: string): Promise<
   const tf = timeframe === undefined ? undefined : choice(timeframe, TIMEFRAMES, "timeframe");
   const db = await drawingsDatabase();
   const rows = await db.query(`SELECT payload FROM capital_claude_drawings
-    WHERE namespace = $1 AND symbol = $2 ORDER BY created_ms, id`, [namespace(), symbol]);
+    WHERE namespace = $1 AND symbol = $2 ORDER BY created_ms, id`, [drawingNamespace(), symbol]);
   return rows.map(row => readDrawing(row.payload)).filter(d => !tf || !d.visible_on || d.visible_on.includes(tf));
 }
 
@@ -216,7 +223,8 @@ export async function deleteDrawing(id: string, symbol?: string): Promise<ChartD
   if (symbol !== undefined) choice(symbol, ACTIVE_RESEARCH_SYMBOLS, "symbol");
   const db = await drawingsDatabase();
   const rows = await db.query(`DELETE FROM capital_claude_drawings WHERE namespace = $1 AND id = $2
-    ${symbol === undefined ? "" : "AND symbol = $3"} RETURNING payload`, symbol === undefined ? [namespace(), id] : [namespace(), id, symbol]);
+    ${symbol === undefined ? "" : "AND symbol = $3"} RETURNING payload`, symbol === undefined ? [drawingNamespace(), id] : [drawingNamespace(), id, symbol]);
+  if (rows.length) await refreshPriceAlerts();
   return rows.length ? readDrawing(rows[0].payload) : null;
 }
 
@@ -226,6 +234,7 @@ export async function clearDrawings(symbol: string, timeframe?: string): Promise
   const db = await drawingsDatabase();
   const rows = await db.query(`DELETE FROM capital_claude_drawings WHERE namespace = $1 AND symbol = $2
     ${timeframe === undefined ? "" : "AND timeframe = $3"} RETURNING id AS payload`,
-    timeframe === undefined ? [namespace(), symbol] : [namespace(), symbol, timeframe]);
+    timeframe === undefined ? [drawingNamespace(), symbol] : [drawingNamespace(), symbol, timeframe]);
+  if (rows.length) await refreshPriceAlerts();
   return rows.map(row => row.payload);
 }

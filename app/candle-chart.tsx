@@ -7,6 +7,7 @@ import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Time
 import AnalysisChart from "./analysis-chart";
 import { ClaudeDrawingList, DrawingActions, useChartOwner, useClaudeDrawings } from "./claude-layer";
 import { claudePrimitive } from "./claude-primitive";
+import PriceAlertControls from "./price-alert-controls";
 import { CHART_LAYERS, type ChartLayers, type ChartElement } from "@/lib/chart-mcp/chart-view";
 import { chartTheme, contrastLabel } from "@/lib/chart-mcp/theme";
 
@@ -241,6 +242,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
       {engineVisible && side === "ask" && <span className="chart-source">PA · BID</span>}
       <button className="fit-button" onClick={() => chart.current?.timeScale().fitContent()}>Весь диапазон</button>
       <DrawingActions key={symbol + timeframe} symbol={symbol} timeframe={timeframe} selected={selectedDrawing} owner={owner} remove={remove} />
+      <PriceAlertControls token={owner.token} />
       <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
     </div>
     <div className="ohlc" aria-live="polite">

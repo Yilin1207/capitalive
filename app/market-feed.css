@@ -111,6 +111,7 @@ footer { color: var(--muted); font-size: 12px; line-height: 1.65; border-top: 1p
 .claude-dialog p { line-height: 1.5; font-size: 14px; }
 .claude-dialog input[type="password"] { width: 100%; }
 .claude-dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
+.price-alert-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .claude-dialog fieldset { border: 1px solid var(--line); min-width: 0; margin: 14px 0; }
 .claude-dialog fieldset label { flex-direction: row; align-items: center; padding: 5px 0; }
 .claude-dialog fieldset p { color: var(--muted); font-size: 12px; }
