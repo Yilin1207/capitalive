@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 import { chartPng } from "../chart-png";
 import type { Timeframe } from "../candle-data";
 import { INSTRUMENTS } from "../technical-analysis";
@@ -268,23 +268,6 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     thesisCards.push(text(labelRight - 4, cardY + 10, "Ещё тезисов: " + (plans.length - shownPlans), chartTheme.axis, 10, "end"));
     cardY += 17;
   }
-  const placed = placeChartLabels(pending, {top:cardY + 12, bottom:bottom - 4});
-  for (const label of placed) {
-    const {baseline, color, lineY} = label;
-    if (Math.abs(baseline - label.desiredY) > 0.5) {
-      leaders.push(`<g data-leader="">${line(candleEdge + 1, lineY, labelLeft, baseline - 3, color, "", 0.8)}</g>`);
-    }
-    const labelTop = baseline - 11;
-    occupied.push({left:labelLeft, right:labelRight, top:labelTop, bottom:baseline + 3});
-    const backing = labelBacking(color);
-    // Preserve the complete role and price even when a long optional comment is shortened.
-    const roleTitle = /^[ABC] — [^·]+/u.exec(label.title)?.[0].trimEnd();
-    const shortened = fitText(label.title, labelWidth - 30, 12);
-    const title = roleTitle && !shortened.startsWith(roleTitle) ? roleTitle : shortened;
-    labels.push(`<g data-line-label=""><rect x="${labelLeft}" y="${labelTop}" width="${labelWidth}" height="14" fill="${backing}"/>` +
-      text(labelRight - 26, baseline, title, color, 12, "end") +
-      text(labelRight - 3, baseline, label.timeframe, backing === chartTheme.background ? chartTheme.axis : contrastLabel(backing), 9, "end") + "</g>");
-  }
   const zoneLabels: string[] = [];
   for (const {drawing:zone, x1} of zones) {
     const anchorTf = zone.anchor_timeframe ?? zone.timeframe;
@@ -305,6 +288,27 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     zoneLabels.push(`<g data-zone-label=""><rect x="${xx - 2}" y="${yy}" width="${width}" height="${height}" rx="2" fill="${chartTheme.background}"/>` +
       rows.map((value,i) => text(xx, yy + 12 + 15 * i, value)).join("") +
       text(xx + measure(rows[0]) + 5, yy + 12, anchorTf, chartTheme.text, 9) + "</g>");
+  }
+  const reserved = occupied.filter(box => box.right > labelLeft && box.left < labelRight)
+    .map(box => ({top:-box.bottom - 13, bottom:5 - box.top}));
+  // Lay out upwards first so the caption stays above its price line when there is room.
+  const placed = placeChartLabels(pending.map(label => ({...label,desiredY:-label.desiredY})),
+    {top:4 - bottom, bottom:-cardY - 12}, 16, reserved);
+  for (const label of placed) {
+    const {color, lineY} = label, baseline = -label.baseline;
+    if (Math.abs(baseline + label.desiredY) > 0.5) {
+      leaders.push(`<g data-leader="">${line(candleEdge + 1, lineY, labelLeft, baseline - 3, color, "", 0.8)}</g>`);
+    }
+    const labelTop = baseline - 11;
+    occupied.push({left:labelLeft, right:labelRight, top:labelTop, bottom:baseline + 3});
+    const backing = labelBacking(color);
+    // Preserve the complete role and price even when a long optional comment is shortened.
+    const roleTitle = /^[ABC] — [^·]+/u.exec(label.title)?.[0].trimEnd();
+    const shortened = fitText(label.title, labelWidth - 30, 12);
+    const title = roleTitle && !shortened.startsWith(roleTitle) ? roleTitle : shortened;
+    labels.push(`<g data-line-label=""><rect x="${labelLeft}" y="${labelTop}" width="${labelWidth}" height="14" fill="${backing}"/>` +
+      text(labelRight - 26, baseline, title, color, 12, "end") +
+      text(labelRight - 3, baseline, label.timeframe, backing === chartTheme.background ? chartTheme.axis : contrastLabel(backing), 9, "end") + "</g>");
   }
   const cards = notes.map(({drawing:d,xx}) => noteBox(xx, y(d.price), d.text, drawingColor(d), d.anchor_timeframe ?? d.timeframe));
   svg.push(pivots.join(""), leaders.join(""), zoneLabels.join(""), cards.join(""), thesisCards.join(""), labels.join(""), "</g>");

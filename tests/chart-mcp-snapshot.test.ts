@@ -271,6 +271,22 @@ test("NAS100 D1 snapshot keeps a verbatim zone label inside the zone and trade l
   assert.equal((await sharp(chartPng(svg)).metadata()).width,1200);
 });
 
+test("a narrow zone on the last bar keeps its entire label when entry is at the same price", () => {
+  const bars = Array.from({length:80}, (_,i)=>({...candles[i % candles.length],time:start+14400*i}));
+  const time = bars.at(-1)!.time;
+  const zone = {...base, type:"zone", kind:"SNR", label:"Зона входа", start_time:time, top:105.04, bottom:104.96} as const;
+  const plan = {...base, type:"trade_plan", time, entry:105, stop:109, target:100, direction:"short", rr:1.25, thesis:"Test"} as const;
+  const svg = snapshotSvg("NAS100","H4",bars,[],[zone,plan]);
+  const boxes = (name:string) => [...svg.matchAll(new RegExp('<g data-'+name+'=""><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"','g'))]
+    .map(m=>m.slice(1).map(Number));
+  const zoneBoxes = boxes("zone-label"), lineBoxes = boxes("line-label");
+  assert.equal(zoneBoxes.length,1);
+  assert.equal(lineBoxes.length,3);
+  const [x,y,w,h] = zoneBoxes[0];
+  for (const [lx,ly,lw,lh] of lineBoxes)
+    assert.ok(lx+lw <= x || lx >= x+w || ly+lh <= y || ly >= y+h, "line label obscures zone text");
+});
+
 test("cross-timeframe point appears on the bar which contains its UTC timestamp", () => {
   const point = { ...base, timeframe:"D1", type:"point",kind:"A", price:105,label:"anchor" } as const;
   const atOpen = snapshotSvg("NAS100","H4",candles,[],[{...point,time:candles[2].time}]);
