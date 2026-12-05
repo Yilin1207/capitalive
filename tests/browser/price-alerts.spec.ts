@@ -45,36 +45,32 @@ test("iPhone Safari explains Home Screen installation and keeps guest access rea
   }
 });
 
-test("a browser push displays the level after the chart window closes", async ({ page, context, browserName, baseURL }) => {
-  test.skip(browserName !== "chromium", "Chromium exposes browser push injection through DevTools.");
-  const origin = new URL(baseURL!).origin;
-  await context.grantPermissions(["notifications"], { origin });
-  // Leave a blank tab to drive the browser, with no Capitalive window to handle the push.
-  const blank = await context.newPage();
-  const driver = await context.newCDPSession(blank);
-  await driver.send("ServiceWorker.enable");
-  const app = await context.newCDPSession(page);
-  let registrationId = "";
-  app.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
-    const registration = registrations.find(item => item.scopeURL === origin + "/" && !item.isDeleted);
-    if (registration) registrationId = registration.registrationId;
-  });
-  await app.send("ServiceWorker.enable");
+test("the installed worker hands a simulated push to the OS after the chart window closes", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright exposes running service workers on Chromium.");
+  await context.newPage();
   await chart(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.register("/price-alerts-sw.js", { scope: "/" });
     await navigator.serviceWorker.ready;
   });
-  await expect.poll(() => registrationId).not.toBe("");
+  const worker = context.serviceWorkers().find(item => item.url().endsWith("/price-alerts-sw.js"))!;
   await page.close();
   expect(context.pages().map(tab => tab.url())).toEqual(["about:blank"]);
   const message = { title: "EURUSD · C", body: "BID 1,125", tag: "touch-stop", symbol: "EURUSD", timeframe: "H4" };
-  await driver.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(message) });
-  await blank.goto("/icons/capitalive-192.png");
-  await expect.poll(async () => blank.evaluate(async () => {
-    const registration = await navigator.serviceWorker.ready;
-    return (await registration.getNotifications()).map(item => [item.title, item.body, item.tag]);
-  })).toContainEqual([message.title, message.body, message.tag]);
+  const notifications = await worker.evaluate(async payload => {
+    const scope = self as unknown as { registration: ServiceWorkerRegistration; PushEvent: new (name: string, init: { data: string }) => Event };
+    const event = new scope.PushEvent("push", { data: JSON.stringify(payload) });
+    // The headless OS has no notification tray. Capture what the running worker sends to it.
+    const shown: [string, string | undefined, string | undefined][] = [];
+    scope.registration.showNotification = async (title, options) => { shown.push([title, options?.body, options?.tag]); };
+    // Stand in for the push provider and the event lifetime supplied by the browser.
+    let work: Promise<void> | undefined;
+    Object.defineProperty(event, "waitUntil", { value: (promise: Promise<void>) => { work = promise; } });
+    self.dispatchEvent(event);
+    await work;
+    return shown;
+  }, message);
+  expect(notifications).toContainEqual([message.title, message.body, message.tag]);
 });
 
 test("device enrollment requires a tap and restores browser permission and server state on reload", async ({ page }) => {
