@@ -29,7 +29,7 @@ const elements: Element[] = [
   { ...common, type: "fractal_high", price: 108, lower: 108 },
   { ...common, type: "fractal_low", price: 98, upper: 98, status: "swept", swept_at: candles[9].time },
 ];
-const render = (pa: Element[] = [], notes: ChartDrawing[] = []) => snapshotSvg("NAS100", "H4", candles, pa, notes);
+const render = (pa: Element[] = [], notes: ChartDrawing[] = []) => snapshotSvg("NAS100", "H4", candles, pa, notes, "all", true);
 async function plot(svg: string) {
   return sharp(chartPng(svg)).extract({ left: 40, top: 110, width: 1020, height: 400 }).raw().toBuffer();
 }
@@ -63,7 +63,7 @@ test("only visible geometry is plotted and stored label text is escaped", async 
 
 test("a filled part of an FVG never projects across later candles", async () => {
   const later = (e: Element) => sharp(chartPng(render([e])))
-    .extract({ left: 820, top: 110, width: 215, height: 390 }).raw().toBuffer();
+    .extract({ left: 580, top: 110, width: 215, height: 390 }).raw().toBuffer();
   const partial = elements[2];
   const residual = { ...partial, upper: 103, lower: 98 };
   assert.ok((await later(partial)).equals(await later(residual)), "only residual bounds extend right");
@@ -71,16 +71,17 @@ test("a filled part of an FVG never projects across later candles", async () => 
   assert.ok((await later(filled)).equals(await later({ ...filled, status: "invalidated" })), "no live band after full fill");
 });
 
-test("a level's priced label ends just inside the visible segment and sits above its thin stroke", () => {
+test("a level's priced label sits in the gutter and its line extends to the right edge", () => {
   const level = { ...span, type: "level", price: 101, style: "solid", color: "#ff00ff" } as const;
-  for (const [end_time, edge] of [[candles[10].time, 779.6], [undefined, 1100]] as const) {
+  for (const end_time of [candles[10].time, undefined]) {
     const svg = render([], [{ ...level, end_time }]);
     const stroke = svg.match(/<line [^>]*stroke="#ff00ff"[^>]*\/>/)?.[0] ?? "";
     const title = svg.match(/<text [^>]*>[^<]*A&lt;&amp;B[^<]*<\/text>/)?.[0] ?? "";
     const attr = (element: string, name: string) => Number(element.match(new RegExp(` ${name}="([^"]+)"`))?.[1]);
     assert.match(title, /101/);
     assert.match(title, /text-anchor="end"/);
-    assert.ok(attr(title, "x") <= edge && attr(title, "x") >= edge - 8);
+    assert.equal(attr(stroke, "x2"),1100);
+    assert.ok(attr(title, "x") > 886 && attr(title, "x") < 1100);
     assert.ok(attr(title, "y") < attr(stroke, "y1"));
     assert.ok(attr(stroke, "stroke-width") <= 1);
   }
@@ -93,9 +94,9 @@ test("translucent drawing fills preserve the candle body underneath", async () =
   const plan = drawings.find(d => d.type === "trade_plan")!;
   for (const drawing of [drawings[1], drawings[2], { ...plan, time: candles[4].time }]) {
     const svg = render([], [drawing]);
-    // The green candle at bar 4 occupies x=343..361. Its adjacent gap shows the fill.
-    assert.deepEqual(await region(svg, 354), await region(plain, 354), drawing.type);
-    assert.notDeepEqual(await region(svg, 370), await region(plain, 370), drawing.type);
+    // The green candle at bar 4 is centered at x=288; x=305 is its adjacent gap.
+    assert.deepEqual(await region(svg, 288), await region(plain, 288), drawing.type);
+    assert.notDeepEqual(await region(svg, 305), await region(plain, 305), drawing.type);
   }
 });
 
@@ -153,4 +154,69 @@ test("notes wrap text at the selected candle and suppress anchors outside the vi
   for (const hidden of [{ ...note, time: start - 10 }, { ...note, price: 20000 }]) {
     assert.deepEqual(await plot(render([], [hidden])), plain);
   }
+});
+
+test("clean snapshot layers isolate Claude, active engine and historical formations", () => {
+  const level = { ...span, type: "level", style: "solid", price: 101, color: "#ff00ff" } as const;
+  const pivot = elements.at(-1)!;
+  const show = (layers?: "claude"|"engine"|"all", historical=false) =>
+    snapshotSvg("NAS100","H4",candles,[elements[0],pivot],[level],layers,historical);
+  const paBand = /<rect [^>]*fill="#e2bd75"[^>]*fill-opacity=/;
+  assert.match(show(), /stroke="#ff00ff"/);
+  assert.doesNotMatch(show(), paBand);
+  assert.doesNotMatch(show("engine"), /#ff00ff/);
+  assert.match(show("all"), paBand);
+  assert.doesNotMatch(show("all"), /<path [^>]*fill="#78869b"/);
+  assert.match(show("all",true), /<path [^>]*fill="#78869b"/);
+});
+
+test("NAS100 D1 snapshot separates nearby trade and zone labels in the gutter and reserves space for the thesis", async () => {
+  const {readFileSync} = await import("node:fs");
+  const recorded = JSON.parse(readFileSync("tests/fixtures/htf-NAS100.json","utf8")).data.D1.candles.slice(-30);
+  const daily = recorded.map((c: {time:string;open:{bid:number};high:{bid:number};low:{bid:number};close:{bid:number};is_closed:boolean})=>({
+    time:Date.parse(c.time)/1000,open:c.open.bid,high:c.high.bid,low:c.low.bid,close:c.close.bid,is_closed:c.is_closed,
+  }));
+  const uc = daily.at(-4), price = uc.close;
+  const plan = { ...base, timeframe:"D1", type:"trade_plan", time:uc.time, entry:price, stop:price+5,target:price-6,
+    rr:1.2,direction:"short",thesis:"Reaction at prior high" } as const;
+  const zone = { ...span, timeframe:"D1", type:"zone",kind:"SNR", start_time:daily[0].time,end_time:daily.at(-2).time,
+    label:"Resistance",top:price+2,bottom:price-2 } as const;
+  const svg = snapshotSvg("NAS100","D1",daily,[],[plan,zone]);
+  const thesis = svg.match(/<g data-thesis-card="">([\s\S]*?)<\/g>/)?.[1] ?? "";
+  assert.match(thesis,/Reaction at prior high/);
+  const tagGroup = [...svg.matchAll(/<g data-line-label=""[^>]*>([\s\S]*?)<\/g>/g)];
+  assert.equal(tagGroup.length,4);
+  for (const [,group] of tagGroup) {
+    assert.match(group,/font-size="9"[^>]*>D1</);
+    assert.doesNotMatch(group,/Reaction at prior high/);
+  }
+  // Bound the actual rasterized ink, including the TF badge and any text outside the nominal background.
+  const boxes = await Promise.all([thesis,...tagGroup.map(([,group]) => group)].map(async group => {
+    const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640"><g font-family="Noto Sans">${group}</g></svg>`;
+    const {data,info} = await sharp(chartPng(overlay)).extractChannel("alpha").raw().toBuffer({resolveWithObject:true});
+    let left=info.width, top=info.height, right=-1, bottom=-1;
+    for (let y=0;y<info.height;y++) for (let x=0;x<info.width;x++) {
+      if (data[y*info.width+x] === 0) continue;
+      left=Math.min(left,x); right=Math.max(right,x);
+      top=Math.min(top,y); bottom=Math.max(bottom,y);
+    }
+    assert.ok(right>=left && bottom>=top);
+    return [left,top,right-left+1,bottom-top+1];
+  }));
+  for (const [i,[x,y,w,h]] of boxes.entries()) {
+    assert.ok(x>=885 && x+w<=1100,"label lies in the right-hand gutter");
+    for(const [nextX,nextY,nextW,nextH] of boxes.slice(i+1)) {
+      assert.ok(x+w<=nextX || nextX+nextW<=x || y+h<=nextY || nextY+nextH<=y,"label boxes overlap");
+    }
+  }
+  assert.match(svg,/data-leader=/);
+  assert.equal((await sharp(chartPng(svg)).metadata()).width,1200);
+});
+
+test("cross-timeframe point appears on the bar which contains its UTC timestamp", () => {
+  const point = { ...base, timeframe:"D1", type:"point",kind:"A", price:105,label:"anchor" } as const;
+  const atOpen = snapshotSvg("NAS100","H4",candles,[],[{...point,time:candles[2].time}]);
+  const inside = snapshotSvg("NAS100","H4",candles,[],[{...point,time:start,anchor_time:candles[2].time+3599}]);
+  assert.match(inside,/anchor/);
+  assert.equal(inside,atOpen);
 });

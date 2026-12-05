@@ -74,8 +74,16 @@ export function drawingColor(d: Annotation): string {
 export function drawingTitle(d: Annotation): string {
   const fmt = (n: number) => formatDrawingPrice(d.symbol, n);
   if (d.type === "note") return d.text;
-  if (d.type === "zone") return `${d.kind} · ${d.label} · ${fmt(d.bottom)}–${fmt(d.top)}`;
-  if (d.type === "dr") return `DR · ${d.label} · ${fmt(d.low)}–${fmt(d.high)}`;
+  if (d.type === "zone" || d.type === "dr") {
+    const kind = d.type === "dr" ? "DR" : d.kind;
+    const [low, high] = d.type === "dr" ? [d.low, d.high] : [d.bottom, d.top];
+    const label = d.label.trim();
+    const prices = (label.match(/\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g) ?? [])
+      .map(value => Number(value.replace(/\s/g, "").replace(",", ".")));
+    const containsPrices = [low, high].every(n => prices.includes(Number(fmt(n).replace(/ /g, ""))));
+    return [new RegExp("\\b" + kind + "\\b", "i").test(label) ? "" : kind, label,
+      containsPrices ? "" : fmt(low) + "–" + fmt(high)].filter(Boolean).join(" · ");
+  }
   const { role, direction, detail } = levelRole(d);
   const price = fmt(d.price);
   const label = withoutPrice(detail, price);

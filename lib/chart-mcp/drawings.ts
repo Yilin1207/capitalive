@@ -24,6 +24,14 @@ function scopeFor(symbol: unknown, timeframe: unknown): Scope {
   return { symbol: choice(symbol, ACTIVE_RESEARCH_SYMBOLS, "symbol"), timeframe: choice(timeframe, TIMEFRAMES, "timeframe") };
 }
 
+function visibility(value: unknown) {
+  if (value === undefined) return {};
+  if (!Array.isArray(value) || value.length === 0 || value.length > TIMEFRAMES.length) {
+    throw new DrawingInputError("visible_on must be a nonempty array of supported timeframes.");
+  }
+  return { visible_on: [...new Set(value.map(tf => choice(tf, TIMEFRAMES, "visible_on")))] };
+}
+
 function text(value: unknown, name: string, limit: number) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > limit || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) {
     throw new DrawingInputError(`${name} must contain 1–${limit} printable characters.`);
@@ -60,7 +68,9 @@ function timestamp(value: unknown, name: string) {
 
 async function normalizeDrawing(type: DrawingType, args: Record<string, unknown>, market: Market): Promise<ChartDrawing> {
   const scope = scopeFor(args.symbol, args.timeframe);
-  const base = { ...scope, layer: "claude" as const, id: randomUUID() };
+  const startField = type === "level" || type === "zone" || type === "dr" ? "start_time" : "time";
+  const anchor_time = timestamp(args[startField], startField);
+  const base = { ...scope, anchor_timeframe: scope.timeframe, anchor_time, ...visibility(args.visible_on), layer: "claude" as const, id: randomUUID() };
   const reference = await market.getLatestPrice(scope.symbol, scope.timeframe);
   if (!Number.isFinite(reference) || reference <= 0) throw new Error("No recent price for drawing validation.");
 
@@ -72,8 +82,7 @@ async function normalizeDrawing(type: DrawingType, args: Record<string, unknown>
     return value;
   }
 
-  async function anchor(name: string) {
-    const requested = timestamp(args[name], name);
+  async function anchor(name: string, requested: number) {
     const bar = await market.getCandleOpen(scope.symbol, scope.timeframe, requested);
     if (bar === null) throw new DrawingInputError(`${name} falls outside an available candle. Use a timestamp from get_candles.`);
     return bar;
@@ -86,23 +95,24 @@ async function normalizeDrawing(type: DrawingType, args: Record<string, unknown>
     }
     const rr = Math.abs((target - entry) / (entry - stop));
     return { ...base, type, entry, stop, target, rr, direction: target > entry ? "long" : "short",
-      thesis: text(args.thesis, "thesis", 2000), time: await anchor("time"), ...tradeColors(args.colors) };
+      thesis: text(args.thesis, "thesis", 2000), time: await anchor("time", anchor_time), ...tradeColors(args.colors) };
   }
   const color = args.color === undefined ? {} : { color: requireColor(args.color) };
   if (type === "note") {
-    return { ...base, ...color, type, time: await anchor("time"), price: price("price"),
+    return { ...base, ...color, type, time: await anchor("time", anchor_time), price: price("price"),
       text: text(args.text, "text", 2000).replace(/\r\n?/g, "\n") };
   }
   const label = text(args.label, "label", 160);
   const direction = args.direction === undefined || (type !== "point" && type !== "level") ? {} :
     { direction: choice(args.direction, TRADE_DIRECTIONS, "direction") };
   if (type === "point") {
-    return { ...base, ...color, ...direction, type, label, price: price("price"), kind: choice(args.kind, POINT_KINDS, "kind"), time: await anchor("time") };
+    return { ...base, ...color, ...direction, type, label, price: price("price"), kind: choice(args.kind, POINT_KINDS, "kind"), time: await anchor("time", anchor_time) };
   }
-  const start_time = await anchor("start_time");
-  const end_time = args.end_time === undefined ? undefined : await anchor("end_time");
+  const start_time = await anchor("start_time", anchor_time);
+  const anchor_end_time = args.end_time === undefined ? undefined : timestamp(args.end_time, "end_time");
+  const end_time = anchor_end_time === undefined ? undefined : await anchor("end_time", anchor_end_time);
   if (end_time !== undefined && end_time <= start_time) throw new DrawingInputError("end_time must be on a later candle than start_time.");
-  const range = { ...base, ...color, label, start_time, ...(end_time === undefined ? {} : { end_time }) };
+  const range = { ...base, ...color, label, start_time, ...(end_time === undefined ? {} : { end_time, anchor_end_time }) };
   switch (type) {
     case "level":
       return { ...range, ...direction, type, price: price("price"), style: choice(args.style, LEVEL_STYLES, "style"),
@@ -139,20 +149,34 @@ function namespace() {
 }
 
 type Database = Awaited<ReturnType<typeof archiveDatabase>>;
-const initialized = new WeakMap<Database, Promise<void>>();
+const initialized = new WeakMap<Database, Map<string,Promise<void>>>();
 
 async function drawingsDatabase() {
   const db = await archiveDatabase();
-  let init = initialized.get(db);
+  const ns = namespace();
+  let namespaces = initialized.get(db);
+  if (!namespaces) initialized.set(db, namespaces = new Map());
+  let init = namespaces.get(ns);
   if (!init) {
     init = (async () => {
       await db.query(`CREATE TABLE IF NOT EXISTS capital_claude_drawings (
         namespace TEXT NOT NULL, id TEXT NOT NULL, symbol TEXT NOT NULL, timeframe TEXT NOT NULL,
         created_ms BIGINT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(namespace, id))`);
-      await db.query(`CREATE INDEX IF NOT EXISTS capital_claude_drawings_chart
-        ON capital_claude_drawings(namespace, symbol, timeframe, created_ms, id)`);
-    })().catch(error => { initialized.delete(db); throw error; });
-    initialized.set(db, init);
+      await db.query(`CREATE INDEX IF NOT EXISTS capital_claude_drawings_symbol
+        ON capital_claude_drawings(namespace, symbol, created_ms, id)`);
+      // Keep the original timeframe column as the anchor index for older deployments.
+      // Migrate this deployment's existing JSON in place without changing its identity or visibility.
+      await db.query(process.env.DATABASE_URL
+        ? `UPDATE capital_claude_drawings SET payload = (jsonb_strip_nulls(jsonb_build_object(
+             'anchor_timeframe',timeframe,'anchor_time',COALESCE(payload::jsonb -> 'time',payload::jsonb -> 'start_time'),
+             'anchor_end_time',payload::jsonb -> 'end_time')) || payload::jsonb)::text
+           WHERE namespace = $1 AND payload::jsonb ->> 'anchor_time' IS NULL`
+        : `UPDATE capital_claude_drawings SET payload = json_patch(payload,json_object('anchor_timeframe',timeframe,
+             'anchor_time',COALESCE(json_extract(payload,'$.time'),json_extract(payload,'$.start_time')),
+             'anchor_end_time',json_extract(payload,'$.end_time')))
+           WHERE namespace = $1 AND json_extract(payload,'$.anchor_time') IS NULL`, [ns]);
+    })().catch(error => { namespaces.delete(ns); throw error; });
+    namespaces.set(ns, init);
   }
   await init;
   return db;
@@ -167,27 +191,41 @@ export async function createDrawing(type: DrawingType, args: Record<string, unkn
   return drawing;
 }
 
-export async function listDrawings(symbol: string, timeframe: string): Promise<ChartDrawing[]> {
-  const scope = scopeFor(symbol, timeframe);
-  const db = await drawingsDatabase();
-  const rows = await db.query(`SELECT payload FROM capital_claude_drawings
-    WHERE namespace = $1 AND symbol = $2 AND timeframe = $3 ORDER BY created_ms, id`, [namespace(), scope.symbol, scope.timeframe]);
-  return rows.map(row => JSON.parse(row.payload) as ChartDrawing);
+// Fallback also covers a preceding release writing to the same database during rollover.
+function readDrawing(payload: string): ChartDrawing {
+  const drawing = JSON.parse(payload) as ChartDrawing;
+  drawing.anchor_timeframe ??= drawing.timeframe;
+  drawing.anchor_time ??= "time" in drawing ? drawing.time : drawing.start_time;
+  if ("end_time" in drawing && drawing.end_time !== undefined) drawing.anchor_end_time ??= drawing.end_time;
+  return drawing;
 }
 
-export async function deleteDrawing(id: string): Promise<ChartDrawing | null> {
+export async function listDrawings(symbol: string, timeframe?: string): Promise<ChartDrawing[]> {
+  choice(symbol, ACTIVE_RESEARCH_SYMBOLS, "symbol");
+  const tf = timeframe === undefined ? undefined : choice(timeframe, TIMEFRAMES, "timeframe");
+  const db = await drawingsDatabase();
+  const rows = await db.query(`SELECT payload FROM capital_claude_drawings
+    WHERE namespace = $1 AND symbol = $2 ORDER BY created_ms, id`, [namespace(), symbol]);
+  return rows.map(row => readDrawing(row.payload)).filter(d => !tf || !d.visible_on || d.visible_on.includes(tf));
+}
+
+export async function deleteDrawing(id: string, symbol?: string): Promise<ChartDrawing | null> {
   if (typeof id !== "string" || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(id)) {
     throw new DrawingInputError("id must be a drawing UUID.");
   }
+  if (symbol !== undefined) choice(symbol, ACTIVE_RESEARCH_SYMBOLS, "symbol");
   const db = await drawingsDatabase();
-  const rows = await db.query("DELETE FROM capital_claude_drawings WHERE namespace = $1 AND id = $2 RETURNING payload", [namespace(), id]);
-  return rows.length ? JSON.parse(rows[0].payload) as ChartDrawing : null;
+  const rows = await db.query(`DELETE FROM capital_claude_drawings WHERE namespace = $1 AND id = $2
+    ${symbol === undefined ? "" : "AND symbol = $3"} RETURNING payload`, symbol === undefined ? [namespace(), id] : [namespace(), id, symbol]);
+  return rows.length ? readDrawing(rows[0].payload) : null;
 }
 
-export async function clearDrawings(symbol: string, timeframe: string): Promise<string[]> {
-  const scope = scopeFor(symbol, timeframe);
+export async function clearDrawings(symbol: string, timeframe?: string): Promise<string[]> {
+  choice(symbol, ACTIVE_RESEARCH_SYMBOLS, "symbol");
+  if (timeframe !== undefined) choice(timeframe, TIMEFRAMES, "timeframe");
   const db = await drawingsDatabase();
   const rows = await db.query(`DELETE FROM capital_claude_drawings WHERE namespace = $1 AND symbol = $2
-    AND timeframe = $3 RETURNING id AS payload`, [namespace(), scope.symbol, scope.timeframe]);
+    ${timeframe === undefined ? "" : "AND timeframe = $3"} RETURNING id AS payload`,
+    timeframe === undefined ? [namespace(), symbol] : [namespace(), symbol, timeframe]);
   return rows.map(row => row.payload);
 }

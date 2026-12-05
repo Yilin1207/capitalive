@@ -27,6 +27,13 @@ test('MCP path is fail-closed and the stateless HTTP server lists exactly the ch
     'get_candles','get_chart_snapshot','get_elements','list_drawings','mark_point',
   ]);
   assert.ok(result.tools.every((t:{description:string})=>t.description.length>40));
+  const schema = (name:string) => result.tools.find((t:{name:string})=>t.name===name).inputSchema;
+  assert.equal(schema('get_chart_snapshot').properties.layers.default,'claude');
+  assert.equal(schema('get_chart_snapshot').properties.show_inactive.default,false);
+  for (const name of ['draw_level','mark_point','draw_dr','draw_note','draw_zone','draw_trade_plan'])
+    assert.ok(schema(name).properties.visible_on);
+  for (const name of ['list_drawings','clear_drawings'])
+    assert.deepEqual(schema(name).required,['symbol']);
 });
 
 test('list_drawings builds a public link on the connector origin and never includes the credential', async () => {

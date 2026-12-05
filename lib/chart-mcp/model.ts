@@ -16,7 +16,13 @@ export type TradePart = typeof TRADE_PARTS[number];
 type DrawingScope = {
   id: string;
   symbol: typeof ACTIVE_RESEARCH_SYMBOLS[number];
+  /** Legacy alias for the timeframe on which the drawing was created. */
   timeframe: Timeframe;
+  anchor_timeframe?: Timeframe;
+  /** Original UTC instants for projection onto a different candle grid. */
+  anchor_time?: number;
+  anchor_end_time?: number;
+  visible_on?: Timeframe[];
   layer: "claude";
 };
 

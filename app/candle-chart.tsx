@@ -5,42 +5,59 @@ import { useSearchParams } from "next/navigation";
 import { CandlestickSeries, ColorType, CrosshairMode, createChart, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "@/lib/candle-data";
 import AnalysisChart from "./analysis-chart";
-import { ClaudeDrawingList, ClearClaudeDrawings, useClaudeDrawings } from "./claude-layer";
+import { ClaudeDrawingList, DrawingActions, useChartOwner, useClaudeDrawings } from "./claude-layer";
 import { claudePrimitive } from "./claude-primitive";
+import { CHART_LAYERS, type ChartLayers, type ChartElement } from "@/lib/chart-mcp/chart-view";
 
 function utc(value: string) { return `${value.replace("T", " ").replace(".000Z", "").replace("Z", "")} UTC`; }
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 6 });
 
 type ChartProps = { instruments: { symbol: string; name: string }[] };
-type ChartSelection = { symbol: string; timeframe: Timeframe; claudeVisible: boolean };
-const defaultSelection: ChartSelection = { symbol: "NAS100", timeframe: "H4", claudeVisible: true };
+type ChartSelection = { symbol: string; timeframe: Timeframe; layers: ChartLayers | "none"; showInactive:boolean };
+const defaultSelection: ChartSelection = { symbol: "NAS100", timeframe: "H4", layers:"claude", showInactive:false };
+const layerLabels = {claude:"Claude",engine:"Движок",all:"Все"};
+const emptyElements: ChartElement[] = [];
 
 export default function CandleChart({ instruments }: ChartProps) {
   const [selection, setSelection] = useState(defaultSelection);
-  return <ChartPanel instruments={instruments} selection={selection} onChange={setSelection} />;
+  return <ChartPanel instruments={instruments} selection={selection} onChange={setSelection} legacyAnalysis />;
 }
 
 export function LinkedCandleChart({ instruments }: ChartProps) {
   const query = useSearchParams();
   const symbol = instruments.find(item => item.symbol === query.get("symbol"))?.symbol ?? defaultSelection.symbol;
   const timeframe = TIMEFRAMES.find(value => value === query.get("tf")) ?? defaultSelection.timeframe;
-  const claudeVisible = (query.get("layer") ?? "claude") === "claude";
+  const layers = CHART_LAYERS.find(layer => layer === query.get("layers")) ?? (query.get("layer") === "none" ? "none" : "claude");
+  const showInactive = query.get("show_inactive") === "true";
   function update(next: ChartSelection) {
     const url = new URL(window.location.href);
     url.searchParams.set("symbol", next.symbol);
     url.searchParams.set("tf", next.timeframe);
-    url.searchParams.set("layer", next.claudeVisible ? "claude" : "none");
+    url.searchParams.delete("layer");
+    if (next.layers === "none") {url.searchParams.delete("layers"); url.searchParams.set("layer","none");}
+    else url.searchParams.set("layers",next.layers);
+    if (next.showInactive) url.searchParams.set("show_inactive","true");
+    else url.searchParams.delete("show_inactive");
     window.history.pushState(null, "", url);
   }
-  return <ChartPanel instruments={instruments} selection={{ symbol, timeframe, claudeVisible }} onChange={update} />;
+  return <ChartPanel instruments={instruments} selection={{ symbol, timeframe, layers, showInactive }} onChange={update} />;
 }
 
-function ChartPanel({ instruments, selection, onChange }: ChartProps & {
-  selection: ChartSelection; onChange: (value: ChartSelection) => void;
+function ChartPanel({ instruments, selection, onChange, legacyAnalysis }: ChartProps & {
+  selection: ChartSelection; onChange: (value: ChartSelection) => void; legacyAnalysis?:boolean;
 }) {
-  const { symbol, timeframe, claudeVisible } = selection;
+  const { symbol, timeframe, layers, showInactive } = selection;
+  const claudeVisible = layers === "claude" || layers === "all";
+  const engineVisible = layers === "engine" || layers === "all";
   const [side, setSide] = useState<PriceSide>("bid");
-  const { drawings, failed: drawingsFailed, clear } = useClaudeDrawings(symbol, timeframe, claudeVisible);
+  const { drawings, failed: drawingsFailed, remove } = useClaudeDrawings(symbol, timeframe, claudeVisible);
+  const [selectedId, setSelectedId] = useState<string|null>(null);
+  const selectedDrawing = drawings.find(d => d.id === selectedId) ?? null;
+  const owner = useChartOwner();
+  const [engine, setEngine] = useState<{scope:string;elements:ChartElement[];failed:boolean}|null>(null);
+  const scope = new URLSearchParams({symbol,timeframe}).toString();
+  const currentEngine = engineVisible && engine?.scope === scope ? engine : null;
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [data, setData] = useState<CandleResponse | null>(null);
   const [selected, setSelected] = useState<Candle | null>(null);
   const [error, setError] = useState("");
@@ -71,8 +88,44 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
     instance.subscribeCrosshairMove(param => {
       setSelected(typeof param.time === "number" ? rows.current.get(param.time) ?? null : null);
     });
-    return () => { instance.remove(); chart.current = null; series.current = null; };
+    instance.subscribeClick(param => {
+      const id = param.hoveredInfo?.objectId ?? param.hoveredObjectId;
+      setSelectedId(typeof id === "string" ? id : null);
+      container.current?.focus({preventScroll:true});
+    });
+    const scale = instance.timeScale();
+    let lastWidth = -1;
+    function margin(width:number) {
+      if (width <= 0 || lastWidth === width) return;
+      lastWidth = width;
+      scale.applyOptions({rightOffsetPixels:Math.round(width * 0.2)});
+    }
+    scale.subscribeSizeChange(margin);
+    margin(scale.width());
+    return () => { scale.unsubscribeSizeChange(margin); instance.remove(); chart.current = null; series.current = null; };
   }, []);
+
+  useEffect(() => { setSelectedId(null); }, [symbol,timeframe,claudeVisible]);
+
+  useEffect(() => {
+    setEngine(null);
+    if (!engineVisible) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const response = await fetch("/api/chart-elements?" + scope, {cache:"no-store",signal:abort.signal});
+        if (!response.ok) throw new Error();
+        const {elements} = await response.json();
+        if (!Array.isArray(elements)) throw new Error();
+        if (!abort.signal.aborted) setEngine({scope,elements,failed:false});
+      } catch {
+        if (!abort.signal.aborted) setEngine({scope,elements:emptyElements,failed:true});
+      } finally { if (!abort.signal.aborted) timer = setTimeout(poll,60000); }
+    }
+    void poll();
+    return () => { abort.abort(); clearTimeout(timer); };
+  }, [engineVisible,scope]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -130,11 +183,11 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
 
   useEffect(() => {
     const target = series.current;
-    if (!target || !chart.current || !data?.candles.length || !drawings.length || data.symbol !== symbol || data.timeframe !== timeframe) return;
-    const primitive = claudePrimitive(chart.current, target, data, drawings);
+    if (!target || !chart.current || !data?.candles.length || (!drawings.length && !currentEngine?.elements.length) || data.symbol !== symbol || data.timeframe !== timeframe) return;
+    const primitive = claudePrimitive(chart.current, target, data, drawings, {elements:currentEngine?.elements, showInactive, selectedId:selectedDrawing?.id});
     target.attachPrimitive(primitive);
     return () => { if (series.current === target) target.detachPrimitive(primitive); };
-  }, [data, drawings, symbol, timeframe]);
+  }, [data, drawings, currentEngine, selectedDrawing?.id, showInactive, symbol, timeframe]);
 
   const candle = selected ?? data?.candles.at(-1);
   const last = data?.candles.at(-1);
@@ -151,9 +204,13 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
       <div className="control-group"><span>Сторона цены</span><div className="segmented">
         {(["bid", "ask"] as const).map(value => <button key={value} aria-pressed={value === side} onClick={() => setSide(value)}>{value.toUpperCase()}</button>)}
       </div></div>
-      <label className="claude-toggle"><input type="checkbox" checked={claudeVisible} onChange={event => onChange({ ...selection, claudeVisible: event.target.checked })} />Claude</label>
+      <div className="control-group"><span>Слои</span><div className="segmented" role="group" aria-label="Слои">
+        {CHART_LAYERS.map(layer => <button type="button" key={layer} aria-pressed={layers === layer} onClick={() => onChange({...selection,layers:layer})}>{layerLabels[layer]}</button>)}
+      </div></div>
+      {engineVisible && <label className="claude-toggle"><input type="checkbox" checked={showInactive} onChange={event => onChange({...selection,showInactive:event.target.checked})}/>Неактивные</label>}
+      {engineVisible && side === "ask" && <span className="chart-source">PA · BID</span>}
       <button className="fit-button" onClick={() => chart.current?.timeScale().fitContent()}>Весь диапазон</button>
-      <ClearClaudeDrawings key={symbol + timeframe} scope={symbol + " · " + timeframe} clear={clear} />
+      <DrawingActions key={symbol + timeframe} symbol={symbol} timeframe={timeframe} selected={selectedDrawing} owner={owner} remove={remove} />
       <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
     </div>
     <div className="ohlc" aria-live="polite">
@@ -162,12 +219,13 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
       <span>L <b>{number(candle?.low[side])}</b></span><span>C <b>{number(candle?.close[side])}</b></span>
     </div>
     <div className="chart-wrap">
-      <div ref={container} className="chart-canvas" aria-label={`${symbol} ${timeframe}, цены ${side}, время UTC`} />
+      <div ref={container} tabIndex={0} className="chart-canvas" aria-label={`${symbol} ${timeframe}, цены ${side}, время UTC`} />
       {loading && <div className="chart-message" role="status">Загрузка свечей Capital.com…</div>}
       {error && <div className="chart-message" role="alert"><strong>Данные недоступны</strong><p>{error}</p><button onClick={() => setRefresh(value => value + 1)}>Повторить</button></div>}
     </div>
     {drawingsFailed && <p className="data-warning" role="status">Не удалось обновить разметку Claude. Повторяем запрос.</p>}
-    <ClaudeDrawingList drawings={drawings} />
+    {currentEngine?.failed && <p className="data-warning" role="status">Элементы движка недоступны. Повторяем запрос.</p>}
+    <ClaudeDrawingList drawings={drawings} selectedId={selectedDrawing?.id ?? null} select={setSelectedId} />
     <div className="chart-info">
       <span>Начало свечи: {candle ? utc(candle.time) : "—"}{candle && <b className={candle.is_closed ? "" : "forming"}> · {candle.is_closed ? "закрыта*" : "формируется*"}</b>}</span>
       <span>Загружено: {data ? utc(data.fetched_at) : "—"}</span>
@@ -182,6 +240,9 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
     </p>}
     {data?.metadata.insufficient_history && <p className="data-warning">Доступно меньше валидных свечей, чем запрошено: {data.metadata.returned} из {data.metadata.requested}.</p>}
     {(missingSide > 0 || (data?.metadata.discarded_rows ?? 0) > 0 || (data?.metadata.discarded_sides ?? 0) > 0) && <p className="data-warning">Проверка данных: пропущено строк — {data?.metadata.discarded_rows}; некорректных сторон — {data?.metadata.discarded_sides}; свечей без {side.toUpperCase()} — {missingSide}. Пропуски не заполняются.</p>}
-    {data && <AnalysisChart data={data} side={side} />}
+    {legacyAnalysis && data && <details className="legacy-analysis" open={analysisOpen} onToggle={event => setAnalysisOpen(event.currentTarget.open)}>
+      <summary>Детальный технический анализ</summary>
+      {analysisOpen && <AnalysisChart data={data} side={side} />}
+    </details>}
   </section>;
 }

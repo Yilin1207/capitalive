@@ -52,11 +52,11 @@ function drawingCall(name,args,expectedScope=scope) {
     name+' must link to the local public chart');
   const params=link.searchParams;
   assert.ok(params.size===3 && params.get('symbol')===expectedScope.symbol &&
-    params.get('tf')===expectedScope.timeframe && params.get('layer')==='claude',name+' must link to the requested Claude layer');
+    params.get('tf')===expectedScope.timeframe && (params.get('layers')??params.get('layer'))==='claude',name+' must link to the requested Claude layer');
   return result;
 }
-async function snapshot() {
-  const content=callTool('get_chart_snapshot',{...scope,limit:96});
+async function snapshot(options={}) {
+  const content=callTool('get_chart_snapshot',{...scope,limit:96,...options});
   const images=content.filter(block=>block.type==='image');
   assert.equal(images.length,1,'Snapshot must return one MCP image');
   const [{mimeType,data}]=images;
@@ -99,7 +99,7 @@ assert.ok(pa.total>0 && pa.elements.every(e=>e.id && e.time && e.status));
 const baseline=await snapshot();
 assert.ok(countInk(baseline,[[68,216,178]])>10,'Missing upward candle bodies');
 assert.ok(countInk(baseline,[[239,132,145]])>10,'Missing downward candle bodies');
-assert.ok(countInk(baseline,[[187,163,255],[120,134,155]])>10,'Missing PA fractal pivots');
+assert.ok(!(await snapshot({layers:'engine',show_inactive:true})).equals(baseline),'Engine layer must change a clean candle plot');
 const browser=await chromium.launch();
 try {
   const page=await browser.newPage();
@@ -111,7 +111,7 @@ try {
   const controls=page.locator('.chart-panel > .controls');
   await controls.getByRole('button',{name:'D1',exact:true,pressed:true}).waitFor();
   assert.equal(await controls.getByRole('combobox').inputValue(),'EURUSD');
-  assert.ok(await controls.getByRole('checkbox',{name:'Claude',exact:true}).isChecked());
+  await controls.getByRole('button',{name:'Claude',exact:true,pressed:true}).waitFor();
   await page.goto(initial.chart_url);
   const name='Inspector chart level';
   const common={...scope,start_time:open+1,label:name};
@@ -139,11 +139,10 @@ try {
   await summary.waitFor({timeout:25000});await summary.click();
   await page.getByText(name,{exact:false}).last().waitFor({timeout:20000});
   await page.getByText('Inspector chart verification',{exact:false}).last().waitFor({timeout:20000});
-  const toggle=page.getByRole('checkbox',{name:'Claude',exact:true});
-  await toggle.click();
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await page.getByRole('button',{name:'Движок',exact:true}).click();
+  await expect(summary).toBeHidden();
+  await page.getByRole('button',{name:'Claude',exact:true}).click();
+  await summary.waitFor();
   assert.equal(drawingCall('list_drawings',scope).drawings.length,6);
   const annotated=await snapshot();
   assert.ok(!annotated.equals(withLevel),'Adding the other four drawings must change the plot');
@@ -155,9 +154,12 @@ try {
   drawingCall('draw_note',{...scope,time:open,price:entry,text:'Inspector toolbar cleanup'});
   await summary.waitFor({timeout:20000});
   console.log('New note visible before toolbar clear.');
-  await page.getByRole('button',{name:'Удалить рисунки Claude',exact:true}).click();
+  await page.getByRole('button',{name:'Режим владельца',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await dialog.getByLabel('Токен или URL коннектора MCP').fill(url.href);
+  await dialog.getByRole('button',{name:'Войти',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button',{name:'Удалить рисунки Claude',exact:true}).click();
   const deleting=page.waitForResponse(response=>response.request().method()==='DELETE' && new URL(response.url()).pathname==='/api/drawings');
   await dialog.getByRole('button',{name:'Удалить',exact:true}).click();
   const response=await deleting;
