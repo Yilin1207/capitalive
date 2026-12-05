@@ -23,7 +23,7 @@ test('MCP path is fail-closed and the stateless HTTP server lists exactly the ch
   assert.match(response.headers.get('cache-control') ?? '',/no-store/);
   const {result} = await response.json();
   assert.deepEqual(result.tools.map((t:{name:string}) => t.name).sort(),[
-    'clear_drawings','delete_drawing','draw_dr','draw_level','draw_trade_plan','draw_zone',
+    'clear_drawings','delete_drawing','draw_dr','draw_level','draw_note','draw_trade_plan','draw_zone',
     'get_candles','get_chart_snapshot','get_elements','list_drawings','mark_point',
   ]);
   assert.ok(result.tools.every((t:{description:string})=>t.description.length>40));

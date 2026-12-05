@@ -6,13 +6,16 @@ import { ACTIVE_RESEARCH_SYMBOLS } from '../active-research-markets';
 import { TIMEFRAMES } from '../candle-data';
 import { getCandles, getElements, MarketDataError } from './market';
 import { createDrawing, listDrawings, clearDrawings, deleteDrawing } from './drawings';
-import { DrawingInputError, LEVEL_STYLES, POINT_KINDS, ZONE_KINDS } from './model';
+import { DrawingInputError, LEVEL_ROLES, LEVEL_STYLES, POINT_KINDS, TRADE_DIRECTIONS, ZONE_KINDS } from './model';
 
 const scope = { symbol: z.enum(ACTIVE_RESEARCH_SYMBOLS), timeframe: z.enum(TIMEFRAMES) };
 const time = z.number().int().nonnegative().max(253402300799).describe('UTC Unix seconds, e.g. an opening time from get_candles. Times within a candle snap to its opening.');
 const span = { start_time: time, end_time: time.optional().describe('Optional last candle, otherwise extend right on the chart.') };
 const price = z.number().finite().positive();
 const label = z.string().trim().min(1).max(160);
+const publicText = z.string().trim().min(1).max(2000);
+const color = z.string().max(32).optional().describe('Optional #RGB, #RRGGBB or basic color name. Overrides the role color.');
+const direction = z.enum(TRADE_DIRECTIONS).optional().describe('Explicit direction for an entry: long is green, short is red.');
 const read = { readOnlyHint:true, openWorldHint:false };
 const write = { readOnlyHint:false, destructiveHint:false, idempotentHint:false, openWorldHint:false };
 const remove = { ...write, destructiveHint:true, idempotentHint:true };
@@ -40,7 +43,7 @@ export function chartMcpServer(origin:string) {
   function withChart<T extends {symbol:string; timeframe:string}>(value:T) {
     return {...value,chart_url:chartUrl(value)};
   }
-  const server = new McpServer({name:'capitalive-chart', version:'1.1.0'}, {
+  const server = new McpServer({name:'capitalive-chart', version:'1.2.0'}, {
     instructions:'Read chart candles and existing Capitalive PA facts. Drawings are public annotations on the Claude layer. Share the returned chart_url to open that chart, or use get_chart_snapshot for a PNG. Use list_drawings before deleting. Trade plans only draw on the chart.',
   });
   server.registerTool('get_candles',{
@@ -72,24 +75,29 @@ export function chartMcpServer(origin:string) {
     inputSchema:scope,annotations:read,
   },a=>result(async()=>withChart({...a,layer:'claude',drawings:await listDrawings(a.symbol,a.timeframe)})));
   server.registerTool('draw_level',{
-    description:'Draw a labeled horizontal level on the Claude layer from start_time through optional end_time. The saved drawing includes its ID, price, style and actual candle opening times.',
-    inputSchema:{...scope,...span,price,label,color:z.string().max(32).optional(),style:z.enum(LEVEL_STYLES).default('solid')},annotations:write,
+    description:'Draw a horizontal level labeled with its price at the right edge. Use role A for an entry with direction, B for a target, C for a stop. Omit role for an ordinary level. Color and line style can be overridden.',
+    inputSchema:{...scope,...span,price,label,color,role:z.enum(LEVEL_ROLES).optional(),direction,style:z.enum(LEVEL_STYLES).default('solid')},annotations:write,
   },a=>result(async()=>withChart(await createDrawing('level',a))));
   server.registerTool('draw_zone',{
     description:'Draw a labeled price zone between top and bottom for the specified candles. Choose SNR, FVG, RB or custom. This is a Claude annotation, separate from engine-detected elements.',
-    inputSchema:{...scope,...span,top:price,bottom:price,kind:z.enum(ZONE_KINDS),label},annotations:write,
+    inputSchema:{...scope,...span,top:price,bottom:price,kind:z.enum(ZONE_KINDS),label,color},annotations:write,
   },a=>result(async()=>withChart(await createDrawing('zone',a))));
   server.registerTool('draw_dr',{
     description:'Draw a dealing range with high, low and its 0.5 equilibrium line. Returns the drawing ID and computed equilibrium. This only annotates the current chart.',
-    inputSchema:{...scope,...span,high:price,low:price,label},annotations:write,
+    inputSchema:{...scope,...span,high:price,low:price,label,color},annotations:write,
   },a=>result(async()=>withChart(await createDrawing('dr',a))));
   server.registerTool('mark_point',{
     description:'Mark a price on one candle as fractal_high, fractal_low, A, B, C or note, with a visible label. Returns its saved ID, price and actual candle time.',
-    inputSchema:{...scope,time,price,kind:z.enum(POINT_KINDS),label},annotations:write,
+    inputSchema:{...scope,time,price,kind:z.enum(POINT_KINDS),label,direction,color},annotations:write,
   },a=>result(async()=>withChart(await createDrawing('point',a))));
+  server.registerTool('draw_note',{
+    description:'Attach a public, word-wrapped thesis card to the specified candle and price. The time snaps to an actual candle open. The returned chart_url opens the note on the chart.',
+    inputSchema:{...scope,time,price,text:publicText,color},annotations:write,
+  },a=>result(async()=>withChart(await createDrawing('note',a))));
   server.registerTool('draw_trade_plan',{
     description:'Annotate entry, stop and target with risk and reward zones, computed reward-to-risk ratio and a public thesis. The stop and target must be on opposite sides of entry. This tool cannot place an order.',
-    inputSchema:{...scope,time,entry:price,stop:price,target:price,thesis:z.string().trim().min(1).max(2000)},annotations:write,
+    inputSchema:{...scope,time,entry:price,stop:price,target:price,thesis:publicText,
+      colors:z.object({entry:color,target:color,stop:color}).strict().optional().describe('Custom colors for the entry (A), target (B) and stop (C) lines.')},annotations:write,
   },a=>result(async()=>withChart(await createDrawing('trade_plan',a))));
   server.registerTool('delete_drawing',{
     description:'Delete one saved Claude drawing by its UUID from list_drawings. Returns the deleted drawing or an indication that it was already absent.',

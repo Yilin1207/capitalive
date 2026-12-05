@@ -25,23 +25,30 @@ test("Claude drawings round-trip through SQLite, snap to candles, and respect ma
   const scope = { symbol: "NAS100", timeframe: "H1" };
   const range = { ...scope, start_time: open + 10, end_time: open + 7200, label: " Test " };
   try {
-    const level = await createDrawing("level", { ...range, price: 102, color: "#FFA000", style: "dashed" }, market);
+    const level = await createDrawing("level", { ...range, price: 102, color: "#FFA000", style: "dashed", role: "A", direction: "short" }, market);
+    assert.deepEqual([level.role, level.direction, level.color], ["A", "short", "#ffa000"]);
     assert.equal(level.type, "level");
     assert.equal(level.layer, "claude");
     assert.equal(level.label, "Test");
     assert.equal(level.start_time, open);
     assert.equal(level.end_time, open + 7200);
-    const dr = await createDrawing("dr", { ...range, high: 110, low: 98 }, market);
+    const dr = await createDrawing("dr", { ...range, high: 110, low: 98, color: "VIOLET" }, market);
+    assert.equal(dr.color, "violet");
     assert.equal(dr.eq, 104);
-    const zone = await createDrawing("zone", { ...range, top: 104, bottom: 100, kind: "FVG" }, market);
-    const point = await createDrawing("point", { ...scope, time: new Date(open * 1000).toISOString(), price: 99, kind: "A", label: "A" }, market);
+    const zone = await createDrawing("zone", { ...range, top: 104, bottom: 100, kind: "FVG", color: "#ABC" }, market);
+    assert.equal(zone.color, "#abc");
+    const point = await createDrawing("point", { ...scope, time: new Date(open * 1000).toISOString(), price: 99, kind: "A", label: "A", direction: "long", color: "LIME" }, market);
+    assert.deepEqual([point.direction, point.color], ["long", "lime"]);
     assert.equal(point.time, open);
-    const trade = await createDrawing("trade_plan", { ...scope, time: open, entry: 100, stop: 103, target: 94, thesis: "Test short" }, market);
+    const trade = await createDrawing("trade_plan", { ...scope, time: open, entry: 100, stop: 103, target: 94, thesis: "Test short", colors: { entry: "#ABC", target: "Gold", stop: "Gray" } }, market);
+    assert.deepEqual(trade.colors, { entry: "#abc", target: "gold", stop: "gray" });
+    const note = await createDrawing("note", { ...scope, time: open + 12, price: 100, text: " First\r\nSecond ", color: "GOLD" }, market);
+    assert.deepEqual([note.time, note.text, note.color], [open, "First\nSecond", "gold"]);
     assert.equal(trade.rr, 2);
     assert.equal(trade.direction, "short");
     await closeArchive();
     const saved = await listDrawings(scope.symbol, scope.timeframe);
-    assert.deepEqual(new Set(saved.map(d => d.id)), new Set([level.id, dr.id, zone.id, point.id, trade.id]));
+    assert.deepEqual(new Map(saved.map(d => [d.id, d])), new Map([level, dr, zone, point, trade, note].map(d => [d.id, d])));
     assert.deepEqual(await listDrawings("EU50", "H1"), []);
     assert.deepEqual(await clearDrawings("NAS100", "H4"), []);
     process.env.VERCEL_ENV = "preview";
@@ -55,7 +62,7 @@ test("Claude drawings round-trip through SQLite, snap to candles, and respect ma
     delete process.env.VERCEL_ENV;
     assert.deepEqual(await deleteDrawing(point.id), point);
     assert.equal(await deleteDrawing(point.id), null);
-    assert.deepEqual(new Set(await clearDrawings(scope.symbol, scope.timeframe)), new Set([level.id, dr.id, zone.id, trade.id]));
+    assert.deepEqual(new Set(await clearDrawings(scope.symbol, scope.timeframe)), new Set([level.id, dr.id, zone.id, trade.id, note.id]));
     assert.deepEqual(await listDrawings(scope.symbol, scope.timeframe), []);
 
     for (const [type, args] of [
@@ -70,6 +77,13 @@ test("Claude drawings round-trip through SQLite, snap to candles, and respect ma
       ["point", { ...scope, time: open, price: Infinity, kind: "A", label: "A" }],
       ["point", { ...scope, time: open, price: 100, kind: "x", label: "A" }],
       ["point", { ...scope, time: open, price: 100, kind: "A", label: " " }],
+      ["level", { ...range, price: 100, style: "solid", role: "other" }],
+      ["point", { ...scope, time: open, price: 100, kind: "A", label: "A", direction: "sideways" }],
+      ["note", { ...scope, time: open, price: 100, text: "x".repeat(2001) }],
+      ["note", { ...scope, time: open, price: 100, text: " " }],
+      ["note", { ...scope, time: open, price: 100, text: "hello", color: "currentColor" }],
+      ["trade_plan", { ...scope, time: open, entry: 100, stop: 98, target: 104, thesis: "Test", colors: { entry: "url(#evil)" } }],
+      ["trade_plan", { ...scope, time: open, entry: 100, stop: 98, target: 104, thesis: "Test", colors: { reward: "#fff" } }],
       ["trade_plan", { ...scope, time: open, entry: 100, stop: 98, target: 99, thesis: "Bad geometry" }],
       ["trade_plan", { ...scope, time: open, entry: 100, stop: 100, target: 104, thesis: "No risk" }],
     ] as const) {

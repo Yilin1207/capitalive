@@ -3,7 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { ACTIVE_RESEARCH_SYMBOLS } from "../active-research-markets";
 import { archiveDatabase } from "../archive";
 import { parseCandleTime, TIMEFRAMES } from "../candle-data";
-import { DrawingInputError, LEVEL_STYLES, POINT_KINDS, ZONE_KINDS, type ChartDrawing, type DrawingType } from "./model";
+import { DrawingInputError, LEVEL_ROLES, LEVEL_STYLES, POINT_KINDS, TRADE_DIRECTIONS, TRADE_PARTS, ZONE_KINDS, type ChartDrawing, type DrawingType, type TradePart } from "./model";
+import { normalizedColor } from "./style";
 
 type Scope = Pick<ChartDrawing, "symbol" | "timeframe">;
 type ModeledType<T extends DrawingType> = Extract<ChartDrawing, { type: T }>;
@@ -30,13 +31,22 @@ function text(value: unknown, name: string, limit: number) {
   return value.trim();
 }
 
-function drawingColor(value: unknown): { color?: string } {
+function requireColor(value: unknown): string {
+  const color = normalizedColor(value);
+  if (!color) throw new DrawingInputError("Use a hex or basic named color.");
+  return color;
+}
+
+function tradeColors(value: unknown) {
   if (value === undefined) return {};
-  if (typeof value === "string" && (/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value) ||
-      /^(?:black|silver|gray|grey|white|maroon|red|purple|fuchsia|green|lime|olive|yellow|navy|blue|teal|aqua|cyan|orange|pink|violet|gold|magenta)$/i.test(value))) {
-    return { color: value.toLowerCase() };
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new DrawingInputError("colors must be an object with entry, target or stop colors.");
   }
-  throw new DrawingInputError("Use a hex or basic named color.");
+  const colors: Partial<Record<TradePart, string>> = {};
+  for (const [part, color] of Object.entries(value)) {
+    colors[choice(part, TRADE_PARTS, "trade part")] = requireColor(color);
+  }
+  return { colors };
 }
 
 function timestamp(value: unknown, name: string) {
@@ -76,19 +86,27 @@ async function normalizeDrawing(type: DrawingType, args: Record<string, unknown>
     }
     const rr = Math.abs((target - entry) / (entry - stop));
     return { ...base, type, entry, stop, target, rr, direction: target > entry ? "long" : "short",
-      thesis: text(args.thesis, "thesis", 2000), time: await anchor("time") };
+      thesis: text(args.thesis, "thesis", 2000), time: await anchor("time"), ...tradeColors(args.colors) };
+  }
+  const color = args.color === undefined ? {} : { color: requireColor(args.color) };
+  if (type === "note") {
+    return { ...base, ...color, type, time: await anchor("time"), price: price("price"),
+      text: text(args.text, "text", 2000).replace(/\r\n?/g, "\n") };
   }
   const label = text(args.label, "label", 160);
+  const direction = args.direction === undefined || (type !== "point" && type !== "level") ? {} :
+    { direction: choice(args.direction, TRADE_DIRECTIONS, "direction") };
   if (type === "point") {
-    return { ...base, type, label, price: price("price"), kind: choice(args.kind, POINT_KINDS, "kind"), time: await anchor("time") };
+    return { ...base, ...color, ...direction, type, label, price: price("price"), kind: choice(args.kind, POINT_KINDS, "kind"), time: await anchor("time") };
   }
   const start_time = await anchor("start_time");
   const end_time = args.end_time === undefined ? undefined : await anchor("end_time");
   if (end_time !== undefined && end_time <= start_time) throw new DrawingInputError("end_time must be on a later candle than start_time.");
-  const range = { ...base, label, start_time, ...(end_time === undefined ? {} : { end_time }) };
+  const range = { ...base, ...color, label, start_time, ...(end_time === undefined ? {} : { end_time }) };
   switch (type) {
     case "level":
-      return { ...range, type, price: price("price"), style: choice(args.style, LEVEL_STYLES, "style"), ...drawingColor(args.color) };
+      return { ...range, ...direction, type, price: price("price"), style: choice(args.style, LEVEL_STYLES, "style"),
+        ...(args.role === undefined ? {} : { role: choice(args.role, LEVEL_ROLES, "role") }) };
     case "zone": {
       const top = price("top"), bottom = price("bottom");
       if (top <= bottom) throw new DrawingInputError("top must be greater than bottom.");

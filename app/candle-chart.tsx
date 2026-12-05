@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { CandlestickSeries, ColorType, CrosshairMode, createChart, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "@/lib/candle-data";
 import AnalysisChart from "./analysis-chart";
-import { ClaudeDrawingList, useClaudeDrawings } from "./claude-layer";
+import { ClaudeDrawingList, ClearClaudeDrawings, useClaudeDrawings } from "./claude-layer";
 import { claudePrimitive } from "./claude-primitive";
 
 function utc(value: string) { return `${value.replace("T", " ").replace(".000Z", "").replace("Z", "")} UTC`; }
@@ -40,7 +40,7 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
 }) {
   const { symbol, timeframe, claudeVisible } = selection;
   const [side, setSide] = useState<PriceSide>("bid");
-  const { drawings, failed: drawingsFailed } = useClaudeDrawings(symbol, timeframe, claudeVisible);
+  const { drawings, failed: drawingsFailed, clear } = useClaudeDrawings(symbol, timeframe, claudeVisible);
   const [data, setData] = useState<CandleResponse | null>(null);
   const [selected, setSelected] = useState<Candle | null>(null);
   const [error, setError] = useState("");
@@ -153,6 +153,7 @@ function ChartPanel({ instruments, selection, onChange }: ChartProps & {
       </div></div>
       <label className="claude-toggle"><input type="checkbox" checked={claudeVisible} onChange={event => onChange({ ...selection, claudeVisible: event.target.checked })} />Claude</label>
       <button className="fit-button" onClick={() => chart.current?.timeScale().fitContent()}>Весь диапазон</button>
+      <ClearClaudeDrawings key={symbol + timeframe} scope={symbol + " · " + timeframe} clear={clear} />
       <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
     </div>
     <div className="ohlc" aria-live="polite">
