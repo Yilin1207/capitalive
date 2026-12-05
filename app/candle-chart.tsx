@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, CrosshairMode, createChart, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "@/lib/candle-data";
 import AnalysisChart from "./analysis-chart";
+import { ClaudeDrawingList, useClaudeDrawings } from "./claude-layer";
+import { claudePrimitive } from "./claude-primitive";
 
 function utc(value: string) { return `${value.replace("T", " ").replace(".000Z", "").replace("Z", "")} UTC`; }
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 6 });
@@ -12,6 +14,8 @@ export default function CandleChart({ instruments }: { instruments: { symbol: st
   const [symbol, setSymbol] = useState("NAS100");
   const [timeframe, setTimeframe] = useState<Timeframe>("H4");
   const [side, setSide] = useState<PriceSide>("bid");
+  const [claudeVisible, setClaudeVisible] = useState(true);
+  const { drawings, failed: drawingsFailed } = useClaudeDrawings(symbol, timeframe, claudeVisible);
   const [data, setData] = useState<CandleResponse | null>(null);
   const [selected, setSelected] = useState<Candle | null>(null);
   const [error, setError] = useState("");
@@ -81,7 +85,8 @@ export default function CandleChart({ instruments }: { instruments: { symbol: st
   useEffect(() => {
     if (!series.current || !chart.current) return;
     rows.current = new Map();
-    const plotted = (data?.candles ?? []).flatMap(candle => {
+    const currentData = data?.symbol === symbol && data.timeframe === timeframe ? data : null;
+    const plotted = (currentData?.candles ?? []).flatMap(candle => {
       const open = candle.open[side], high = candle.high[side], low = candle.low[side], close = candle.close[side];
       const time = Date.parse(candle.time) / 1000 as UTCTimestamp;
       if (open === null || high === null || low === null || close === null) return [{ time }];
@@ -92,11 +97,19 @@ export default function CandleChart({ instruments }: { instruments: { symbol: st
     series.current.setData(plotted);
     setSelected(null);
     const identity = `${symbol}:${timeframe}:${side}`;
-    if (data && chartIdentity.current !== identity) {
+    if (currentData && chartIdentity.current !== identity) {
       chart.current.timeScale().fitContent();
       chartIdentity.current = identity;
     }
   }, [data, side, symbol, timeframe]);
+
+  useEffect(() => {
+    const target = series.current;
+    if (!target || !chart.current || !data?.candles.length || !drawings.length || data.symbol !== symbol || data.timeframe !== timeframe) return;
+    const primitive = claudePrimitive(chart.current, target, data, drawings);
+    target.attachPrimitive(primitive);
+    return () => { if (series.current === target) target.detachPrimitive(primitive); };
+  }, [data, drawings, symbol, timeframe]);
 
   const candle = selected ?? data?.candles.at(-1);
   const last = data?.candles.at(-1);
@@ -113,6 +126,7 @@ export default function CandleChart({ instruments }: { instruments: { symbol: st
       <div className="control-group"><span>Сторона цены</span><div className="segmented">
         {(["bid", "ask"] as const).map(value => <button key={value} aria-pressed={value === side} onClick={() => setSide(value)}>{value.toUpperCase()}</button>)}
       </div></div>
+      <label className="claude-toggle"><input type="checkbox" checked={claudeVisible} onChange={event => setClaudeVisible(event.target.checked)} />Claude</label>
       <button className="fit-button" onClick={() => chart.current?.timeScale().fitContent()}>Весь диапазон</button>
       <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
     </div>
@@ -126,6 +140,8 @@ export default function CandleChart({ instruments }: { instruments: { symbol: st
       {loading && <div className="chart-message" role="status">Загрузка свечей Capital.com…</div>}
       {error && <div className="chart-message" role="alert"><strong>Данные недоступны</strong><p>{error}</p><button onClick={() => setRefresh(value => value + 1)}>Повторить</button></div>}
     </div>
+    {drawingsFailed && <p className="data-warning" role="status">Не удалось обновить разметку Claude. Повторяем запрос.</p>}
+    <ClaudeDrawingList drawings={drawings} />
     <div className="chart-info">
       <span>Начало свечи: {candle ? utc(candle.time) : "—"}{candle && <b className={candle.is_closed ? "" : "forming"}> · {candle.is_closed ? "закрыта*" : "формируется*"}</b>}</span>
       <span>Загружено: {data ? utc(data.fetched_at) : "—"}</span>

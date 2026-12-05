@@ -40,3 +40,9 @@ footer { color: #73879f; font-size: 11px; line-height: 1.8; }
 .analysis-panel table { width: 100%; text-align: left; border-collapse: collapse; font-size: 13px; }
 .analysis-panel th, .analysis-panel td { padding: 10px; border-bottom: 1px solid #2a3a51; }
 .analysis-panel summary { cursor: pointer; margin: 16px 0; }
+.claude-toggle { flex-direction: row; width: auto; align-items: center; align-self: flex-end; padding: 9px 0; color: #d6acff; font-weight: 600; cursor: pointer; }
+.claude-toggle input { margin: 0; accent-color: #c597ec; }
+.claude-list { padding: 10px 20px; border-top: 1px solid #26364b; font-size: 13px; }
+.claude-list summary { cursor: pointer; color: #d6acff; }
+.claude-list li { margin: 10px 0; overflow-wrap: anywhere; }
+.claude-list small { display: block; margin-top: 2px; color: #93a6be; }

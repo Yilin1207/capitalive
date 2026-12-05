@@ -59,8 +59,11 @@ function releaseLoad(){
   if(next){waiting.delete(next);next();}else activeLoads--;
 }
 
-export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, limit: number, refresh = false, grid: Grid = "utc"): Promise<CandleResponse> {
+/** to is an optional inclusive UNIX-second bar-open cursor on the chart's provider grid. */
+export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, limit: number, refresh = false, grid: Grid = "utc", to?: number): Promise<CandleResponse> {
   const ny = grid === "ny" && (timeframe === "H4" || timeframe === "D1");
+  if (to !== undefined && (ny || !Number.isSafeInteger(to) || to < 0 || to > Date.now() / 1000))
+    throw new HistoryError("INVALID_TIME", "Expected a past or current UTC chart cursor in UNIX seconds", 400);
   if (timeframe === "MN1" && limit > 60) throw new HistoryError("INVALID_LIMIT", "MN1 limit must be from 1 to 60", 400);
   const environment = capitalEnvironment();
   const epic = VERIFIED_MARKETS[symbol].epic;
@@ -70,7 +73,7 @@ export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, lim
     process.env.CAPITAL_API_BASE_URL, process.env.CAPITAL_IDENTIFIER,
     process.env.CAPITAL_API_KEY, process.env.CAPITAL_API_PASSWORD,
   ].join("\n")).digest("hex");
-  async function readPage(resolution:Parameters<typeof getHistoricalPrices>[1], count:number, range?:{from:string;to:string}){
+  async function readPage(resolution:Parameters<typeof getHistoricalPrices>[1], count:number, range?:{from?:string;to:string}){
     const load=async()=>{
       if(Date.now()<coolingUntil)throw new HistoryError("CAPITAL_RATE_LIMIT","Capital.com rate limit reached",429,Math.ceil((coolingUntil-Date.now())/1000));
       const wait=upstreamBudget.take("history");
@@ -79,18 +82,25 @@ export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, lim
       if(!Array.isArray(page?.prices))throw new HistoryError("CAPITAL_INVALID_RESPONSE","Invalid price page",502);
       return {prices:page.prices as unknown[]};
     };
-    if(range && resolution==="HOUR" && Date.parse(range.to)>Date.now()-86400_000)return (await recentHourPages.get(JSON.stringify([scope,epic,range.from]),load,Date.now(),refresh)).value;
+    if(range?.from && resolution==="HOUR" && Date.parse(range.to)>Date.now()-86400_000)return (await recentHourPages.get(JSON.stringify([scope,epic,range.from]),load,Date.now(),refresh)).value;
     if(!range || Date.parse(range.to)>Date.now()-86400_000)return load();
     const key=JSON.stringify([scope,epic,resolution,count,range.from,range.to]);
     return (await historicalPages.get(key,load)).value;
   }
-  const { value, hit } = await cache.get(`${scope}:${environment}:${symbol}:${timeframe}:${fetchLimit}:${ny ? "ny" : "utc"}`, async () => {
+  const { value, hit } = await cache.get(`${scope}:${environment}:${symbol}:${timeframe}:${fetchLimit}:${ny ? "ny" : "utc"}:${to ?? "latest"}`, async () => {
     if (Date.now() < coolingUntil) throw new HistoryError("CAPITAL_RATE_LIMIT", "Capital.com rate limit reached", 429, Math.ceil((coolingUntil - Date.now()) / 1000));
     await acquireLoad();
     try {
       // A small validation reserve can replace rejected rows with older real bars.
       // Never exceed Capital.com's 1000-bar ceiling or synthesize missing prices.
-      const rangeEnd = Date.now();
+      const now = Date.now(), cursor = to === undefined ? now : to * 1000;
+      // The cursor selects bar opens. Historical weekly/monthly OHLC must include the whole bar.
+      const bucketLast = timeframe === "W1" ? weekStart(cursor) + 7 * 86400_000 - 1000
+        : timeframe === "MN1" ? monthStart(cursor, 1) - 1000 : cursor;
+      const rangeEnd = Math.min(now, bucketLast);
+      // A historical Sunday DAY belongs to the following Monday when that bar exists.
+      const readEnd = to !== undefined && (timeframe === "D1" || timeframe === "MN1") && new Date(rangeEnd).getUTCDay() === 0
+        ? Math.min(now, rangeEnd + 86400_000) : rangeEnd;
       const rangeStart = timeframe === "W1" ? weekStart(rangeEnd) - (fetchLimit - 1) * 7 * 86400_000 : monthStart(rangeEnd, 1 - fetchLimit);
       let aggregation: CandleResponse["metadata"]["aggregation"];
       let payload: unknown;
@@ -106,8 +116,8 @@ export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, lim
         // Fetch every window even if one is empty (a listing can start later).
         const prices: unknown[] = [];
         let pages = 0;
-        for (let from = rangeStart; from <= rangeEnd;) {
-          const to = Math.min(rangeEnd, from + 900 * 86400_000 - 1000);
+        for (let from = rangeStart; from <= readEnd;) {
+          const to = Math.min(readEnd, from + 900 * 86400_000 - 1000);
           const page = await readPage("DAY", 1000, { from: new Date(from).toISOString(), to: new Date(to).toISOString() });
           prices.push(...page.prices);
           pages++;
@@ -116,7 +126,8 @@ export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, lim
         payload = { prices };
         aggregation = { source: "Capital.com DAY", calendar: "UTC", requested_from: new Date(rangeStart).toISOString(), requested_to: new Date(rangeEnd).toISOString(), pages, coverage: "requested_window_fetched", session_completeness: "unknown" };
       } else {
-        payload = await readPage(HISTORY[timeframe].resolution, historyFetchReserve(fetchLimit));
+        payload = await readPage(HISTORY[timeframe].resolution, historyFetchReserve(fetchLimit),
+          to === undefined ? undefined : { to: new Date(readEnd).toISOString() });
       }
       const fetchedAt = Date.now();
       let quality: ReturnType<typeof normalizeCandles>;
@@ -157,6 +168,7 @@ export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, lim
         }
       }
       catch { throw new HistoryError("CAPITAL_INVALID_RESPONSE", "Capital.com returned invalid candles", 502); }
+      if (to !== undefined) quality.candles = quality.candles.filter(bar => Date.parse(bar.time) <= cursor);
       if (!quality.candles.length) throw new HistoryError("CANDLES_UNAVAILABLE", "No valid historical candles available for this instrument", 404, 0,
         historyDiagnostics(quality, [], timeframe, fetchedAt, fetchedAt, TTL_SECONDS));
       return {
