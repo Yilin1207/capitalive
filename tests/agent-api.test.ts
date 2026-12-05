@@ -23,7 +23,7 @@ const followEvidence=(u:string,deps:ReturnType<typeof fixture>['deps'])=>paHttp(
 
 test('brief: compact per-TF view of the same snapshot, nearest levels by distance only, absolute links',async t=>{
  const first=fixture();t.mock.timers.enable({apis:['Date'],now:Date.parse(first.asOf)});
- for(const symbol of ['EURUSD','NAS100','EU50'])for(const side of ['bid','ask'] as const){
+ for(const symbol of ['EURUSD','NAS100','EU50','JP225','UK100','GER40'])for(const side of ['bid','ask'] as const){
   const f=fixture(symbol),res=await paHttp(req('/api/brief',`symbol=${symbol}&side=${side}`),'brief',f.deps),raw=await res.text(),b=JSON.parse(raw);
   assert.equal(res.status,200);assert.equal(b.schema_version,'pa-brief-v1');assert.equal(b.symbol,symbol);assert.equal(b.price_side,side);
   assert.equal(b.trading_enabled,false);assert.equal(b.quote.used_as_closed_evidence,false);assert.equal(b.observations_available,true);
@@ -100,10 +100,10 @@ test('errors explain what to fix; side is case-insensitive; UTC dates accept com
 });
 
 test('agent index and llms.txt list every market with absolute URLs and no trading fields',()=>{
- const index=agentIndex(ORIGIN);assert.deepEqual(Object.keys(index.markets),['EURUSD','NAS100','EU50']);assert.equal(index.trading_enabled,false);noForecast(index);
+ const index=agentIndex(ORIGIN);assert.deepEqual(Object.keys(index.markets),['EURUSD','NAS100','EU50','JP225','UK100','GER40']);assert.equal(index.trading_enabled,false);noForecast(index);
  for(const u of urls(index))assert.ok(u.startsWith(ORIGIN+'/'),u);
  const text=llmsText(ORIGIN);
- for(const s of ['EURUSD','NAS100','EU50'])assert.ok(text.includes(`${ORIGIN}/api/brief?symbol=${s}`),s);
+ for(const s of ['EURUSD','NAS100','EU50','JP225','UK100','GER40'])assert.ok(text.includes(`${ORIGIN}/api/brief?symbol=${s}`),s);
  assert.ok(!/\]\(\//.test(text)&&!/ \/api\//.test(text),'no relative links');
 });
 
@@ -162,4 +162,22 @@ test('brief batch: one response for several symbols, loaded sequentially, latest
  assert.deepEqual(part.omitted.symbols_failed,['EU50']);assert.equal(part.batch_sha256,null);assert.equal(part.briefs.NAS100.symbol,'NAS100');
  for(const q of ['symbols=','symbols=NAS100,NAS100','symbols=XAU','symbols=NAS100&symbol=EU50']){const r=await paHttp(req('/api/brief',q),'brief',deps);assert.equal(r.status,400,q);}
  const bad=await paHttp(req('/api/brief','symbols=NAS100&latest=51'),'brief',deps);assert.equal(bad.status,400);assert.equal((await bad.json()).error,'INVALID_PAGE');
+});
+
+test('batch retries the throttled symbol after Retry-After without rereading completed symbols',async t=>{
+ const markets=['NAS100','JP225'],samples=markets.map(s=>fixture(s));
+ t.mock.timers.enable({apis:['Date'],now:Date.parse(samples[0].asOf)});
+ const starts:string[]=[];
+ let limited=false;
+ const deps={...samples[0].deps,getCandles:async(s:string,tf:Timeframe)=>{
+  if(tf==='MN1')starts.push(s);
+  if(s==='JP225'&&!limited){limited=true;throw Object.assign(Error('cooldown'),{code:'HISTORY_RATE_LIMIT',retryAfter:1});}
+  return samples[markets.indexOf(s)].data[tf];
+ },getAnalysisQuote:async(s:string)=>samples[markets.indexOf(s)].deps.getAnalysisQuote()};
+ const started=performance.now();
+ const b=await (await paHttp(req('/api/brief','symbols=NAS100,JP225'),'brief',deps)).json();
+ assert.ok(performance.now()-started>=990);
+ assert.deepEqual(starts,['NAS100','JP225','JP225']);
+ assert.equal(b.results.JP225.http_status,200);
+ assert.ok(b.batch_sha256);
 });

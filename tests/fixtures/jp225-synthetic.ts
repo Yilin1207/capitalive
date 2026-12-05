@@ -2,7 +2,7 @@
 import {HISTORY,type Candle,type CandleResponse,type Timeframe} from '../../lib/candle-data';
 import {historyDiagnostics} from '../../lib/history-diagnostics';import {unavailable} from '../../lib/quote-normalization';
 export function syntheticMarket(symbol:string){
- const epic=symbol==='JP225'?'J225':symbol==='NAS100'?'US100':symbol;
+ const epic=symbol==='JP225'?'J225':symbol==='NAS100'?'US100':symbol==='GER40'?'DE40':symbol;
  const scale=symbol==='EURUSD'?0.00003:symbol==='EU50'?0.15:symbol==='NAS100'?0.7:1;
  const asOf='2026-11-15T14:00:00.000Z',now=Date.parse(asOf),data={} as Record<Timeframe,CandleResponse>;
  for(const tf of ['MN1','W1','D1','H4'] as const){

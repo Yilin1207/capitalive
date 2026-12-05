@@ -1,7 +1,8 @@
 import { HISTORY, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "./candle-data";
 
-// JP225 remains available in the general catalogue and historical regressions.
-export const ANALYSIS_SYMBOLS = ["EURUSD", "NAS100", "JP225", "EU50"] as const;
+import {ACTIVE_RESEARCH_SYMBOLS} from "./active-research-markets";
+
+export const ANALYSIS_SYMBOLS = ACTIVE_RESEARCH_SYMBOLS;
 export type AnalysisSymbol = typeof ANALYSIS_SYMBOLS[number];
 export const ANALYSIS_TIMEFRAMES: readonly Timeframe[] = ["MN1", "W1", "D1", "H4"];
 export const INSTRUMENTS = {
@@ -10,6 +11,8 @@ export const INSTRUMENTS = {
   // Display precision observed in J225 quote and all four OHLC series, 2026-11-16.
   // This is not a broker execution tick-size claim.
   JP225: { unit: "point", unit_size: 1, precision: 1, min_remaining_units: 1 },
+  UK100: { unit: "point", unit_size: 1, precision: 2, min_remaining_units: 1 },
+  GER40: { unit: "point", unit_size: 1, precision: 2, min_remaining_units: 1 },
   EU50: { unit: "point", unit_size: 1, precision: 2, min_remaining_units: 1 },
 } as const;
 export type AnalysisSettings = { min_remaining_units: number; atr_fraction: number };

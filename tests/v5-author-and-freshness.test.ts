@@ -27,12 +27,12 @@ test('V5: one closed right neighbour confirms both APIs; future suffix cannot ch
  const gap=structuredClone(f);gap.bars[2].segment=1;assert.equal(detectFractals(gap).length,0);
  assert.deepEqual(detectStructure(f,[p]).findings,[]);
 });
-test('V5: documented closed weekend can cover lifecycle; trading-hour and unknown JP gaps cannot',()=>{
+test('V5: documented closed weekend can cover lifecycle; trading-hour gaps cannot',()=>{
  const from='2026-11-14T00:00:00.000Z',to='2026-11-15T00:00:00.000Z';
  const frame={symbol:'NAS100',bars:[],as_of:to} as unknown as Frame;
  assert.equal(closedRegularInterval('NAS100',Date.parse(from),Date.parse(to)),true);
  const covered=intervalCoverage([frame],from,to);assert.equal(covered.complete,true);assert.equal(covered.scheduled_closures.length,1);
- assert.equal(intervalCoverage([{...frame,symbol:'JP225'}],from,to).complete,false);
+ assert.equal(intervalCoverage([{...frame,symbol:'JP225'}],from,to).complete,true);
  assert.equal(intervalCoverage([frame],'2026-11-13T12:00:00.000Z','2026-11-13T16:00:00.000Z').complete,false);
  assert.equal(intervalCoverage([frame],'2026-11-13T20:00:00.000Z',to).complete,false);
 });

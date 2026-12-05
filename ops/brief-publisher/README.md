@@ -1,6 +1,6 @@
 # capitalive-brief
 
-Static JSON snapshots of the public Capitalive `/api/brief?symbols=NAS100,EU50,EURUSD` batch, for clients that can
+Static JSON snapshots of the public Capitalive `/api/brief?symbols=NAS100,EU50,EURUSD,JP225,UK100,GER40` batch, for clients that can
 reach `raw.githubusercontent.com` but not `capitalive.vercel.app`. Technical price-action facts only (`PA_ONLY`,
 `trading_enabled: false`); no keys, account or balance data.
 

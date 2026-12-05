@@ -7,7 +7,7 @@ import type {Timeframe} from '../lib/candle-data';
 import {checkBatch,checkHourlyBatch,filesFor,SYMBOLS} from '../ops/brief-publisher/publish.mjs';
 
 async function batch(failing?:string){
- const per=Object.fromEntries(['NAS100','EU50','EURUSD'].map(s=>[s,syntheticMarket(s)]));
+ const per=Object.fromEntries(SYMBOLS.map((s:string)=>[s,syntheticMarket(s)]));
  const deps={getCandles:async(s:string,tf:Timeframe)=>{if(s===failing)throw Object.assign(Error('down'),{code:'CAPITAL_UPSTREAM'});return per[s].data[tf];},getAnalysisQuote:async(s:string)=>({...per[s].quote,cache_hit:false,evaluated_at:per[s].asOf})};
  return (await paHttp(new Request(`https://capitalive.test/api/brief?symbols=${SYMBOLS.join(',')}&latest=12`),'brief',deps)).json();
 }
@@ -16,9 +16,9 @@ test('publisher accepts the real batch and rejects trading fields, secrets, enab
  t.mock.timers.enable({apis:['Date'],now:Date.parse(syntheticMarket('NAS100').asOf)});
  const b=await batch();checkBatch(b);
  const rbCase=structuredClone(b);
- rbCase.briefs.NAS100.thesis_inputs.opposite_side.W1.new_rb.items=[{rb_type:'FRACTAL',direction:'bearish'}];
+ rbCase.briefs.GER40.thesis_inputs.opposite_side.W1.new_rb.items=[{rb_type:'FRACTAL',direction:'bearish'}];
  checkBatch(rbCase);
- rbCase.briefs.NAS100.thesis_inputs.opposite_side.W1.new_rb.items[0].direction='SHORT';
+ rbCase.briefs.GER40.thesis_inputs.opposite_side.W1.new_rb.items[0].direction='SHORT';
  assert.throws(()=>checkBatch(rbCase),/FORBIDDEN_KEY/);
  const bad:[string,(x:any)=>void,RegExp][]=[
   ['strategy direction',x=>{x.briefs.NAS100.direction='bullish';},/FORBIDDEN_KEY/],
@@ -34,7 +34,7 @@ test('publisher accepts the real batch and rejects trading fields, secrets, enab
  for(const [name,mutate,err] of bad){const x=structuredClone(b);mutate(x);assert.throws(()=>checkBatch(x),err,name);}
  assert.throws(()=>checkHourlyBatch(b),/H1_MISSING/);
  const files=filesFor(b,'2026-11-15T14:07:00.000Z');
- assert.deepEqual(Object.keys(files).sort(),['brief/EU50.json','brief/EURUSD.json','brief/NAS100.json','brief/latest.json','brief/status.json']);
+ assert.deepEqual(Object.keys(files).sort(),['brief/EU50.json','brief/EURUSD.json','brief/GER40.json','brief/JP225.json','brief/NAS100.json','brief/UK100.json','brief/latest.json','brief/status.json']);
  assert.equal(files['brief/NAS100.json'].brief.symbol,'NAS100');assert.equal(files['brief/status.json'].ok,true);
  const timed=filesFor(b,'2026-11-15T14:07:30.000Z','2026-11-15T14:07:00.000Z');
  assert.equal(timed['brief/status.json'].requested_at,'2026-11-15T14:07:00.000Z');assert.ok(timed['brief/status.json'].published_at>=b.generated_at);

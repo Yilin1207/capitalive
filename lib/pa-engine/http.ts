@@ -207,10 +207,21 @@ async function paBatch(request:Request,deps:Dependencies):Promise<Response>{
  if(p.has('symbol')||!list.length||new Set(list).size!==list.length||list.some(s=>!ACTIVE_RESEARCH_SYMBOLS.includes(s as typeof ACTIVE_RESEARCH_SYMBOLS[number])))
   return json({...paError(list.join(',')||'NONE','INVALID_REQUEST'),diagnostic:{message:'symbols must be a comma-separated list of distinct '+ACTIVE_RESEARCH_SYMBOLS.join(', ')+' (without symbol=).',docs}},400);
  const briefs:Record<string,unknown>={},results:Record<string,{http_status:number;status:string;snapshot_sha256:string|null;error:string|null}>={};
+ // Leave time for the final broker read within the 240-second brief route budget.
+ const retryDeadline=Date.now()+180_000;
  let retry=0;
  for(const symbol of list){
   const u=new URL(url);u.searchParams.delete('symbols');u.searchParams.set('symbol',symbol);
-  const res=await paHttp(new Request(u,{method:request.method,headers:request.headers}),'brief',deps,true),body=await res.json() as Record<string,unknown>;
+  const read=()=>paHttp(new Request(u,{method:request.method,headers:request.headers,signal:request.signal}),'brief',deps,true);
+  let res=await read();
+  const delayMs=Number(res.headers.get('Retry-After'))*1000;
+  if(res.status===429 && delayMs>0 && Date.now()+delayMs<=retryDeadline && !request.signal.aborted){
+   await res.body?.cancel();
+   await new Promise(resolve=>setTimeout(resolve,delayMs));
+   if(request.signal.aborted)throw request.signal.reason;
+   res=await read();
+  }
+  const body=await res.json() as Record<string,unknown>;
   if(res.status===400||res.status===405||res.status===403)return json(body,res.status);// request error: same for every symbol
   retry=Math.max(retry,Number(res.headers.get('Retry-After')??0));
   briefs[symbol]=body;results[symbol]={http_status:res.status,status:String(body.status),snapshot_sha256:typeof body.snapshot_sha256==='string'?body.snapshot_sha256:null,error:typeof body.error==='string'?body.error:null};
