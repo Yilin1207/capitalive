@@ -9,6 +9,7 @@ import type {
 } from "lightweight-charts";
 import type { CandleResponse } from "@/lib/candle-data";
 import type { ChartDrawing } from "@/lib/chart-mcp/model";
+import { chartTheme, contrastLabel, labelBacking } from "@/lib/chart-mcp/theme";
 import {
   drawingColor,
   drawingTitle,
@@ -17,7 +18,6 @@ import {
   wrapNoteLines,
 } from "@/lib/chart-mcp/style";
 
-const textBackground = "#131d2d";
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 type Bounds = { left: number; right: number; top: number; bottom: number };
 
@@ -63,7 +63,7 @@ function paintNote(
   const best = candidates.sort((a, b) => a.overlap - b.overlap || a.shift - b.shift)[0];
   const { left, top } = best;
   occupied.push(best);
-  ctx.fillStyle = textBackground;
+  ctx.fillStyle = chartTheme.background;
   ctx.fillRect(left, top, cardWidth, cardHeight);
   ctx.strokeStyle = color;
   ctx.strokeRect(left + 0.5, top + 0.5, cardWidth - 1, cardHeight - 1);
@@ -75,14 +75,19 @@ function paintNote(
   ctx.beginPath();
   ctx.arc(anchor, at, 2.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#e7edf6";
+  ctx.fillStyle = chartTheme.text;
   visible.forEach((line, i) =>
     ctx.fillText(line, left + padding, top + padding + 12 + i * leading, cardWidth - padding * 2),
   );
   ctx.restore();
 }
 
-type Options = { selectedId?: string | null; elements?: ChartElement[]; showInactive?: boolean };
+type Options = {
+  selectedId?: string | null;
+  elements?: ChartElement[];
+  showInactive?: boolean;
+  thesisOverflow?: (ids: string[]) => void;
+};
 type Hit = Bounds & { id: string; priority: number };
 type Tag = { id: string; text: string; tf: string; desiredY: number; at: number; color: string };
 
@@ -94,13 +99,28 @@ export function claudePrimitive(
   options: Options = {},
 ): ISeriesPrimitive {
   const opens = data.candles.map((c) => Date.parse(c.time) / 1000);
+  // Paint zone fills first even when the user added them after a trade plan.
+  const drawingsInPaintOrder = [
+    ...drawings.filter(d => d.type === "dr" || d.type === "zone"),
+    ...drawings.filter(d => d.type === "trade_plan"),
+    ...drawings.filter(d => d.type !== "dr" && d.type !== "zone" && d.type !== "trade_plan"),
+  ];
   const hits: Hit[] = [];
+  let lastOverflow: string[] | undefined;
+  function reportOverflow(ids: string[]) {
+    if (lastOverflow?.length === ids.length && ids.every((id, index) => id === lastOverflow![index])) return;
+    lastOverflow = ids;
+    options.thesisOverflow?.(ids);
+  }
   function renderer(foreground: boolean): IPrimitivePaneRenderer {
     return {
       draw(target) {
         target.useMediaCoordinateSpace(({ context: ctx, mediaSize: { width, height } }) => {
           if (!foreground) hits.length = 0;
-          if (series.priceToCoordinate(0) === null || width < 20 || !opens.length) return;
+          if (series.priceToCoordinate(0) === null || width < 20 || !opens.length) {
+            if (foreground) reportOverflow([]);
+            return;
+          }
           const scale = chart.timeScale();
           const project = (time: number, clipPast = false) => {
             if (clipPast && time < opens[0]) return 0;
@@ -112,6 +132,7 @@ export function claudePrimitive(
             occupied: Bounds[] = [];
           const notes: { anchor: number; at: number; drawing: Extract<ChartDrawing, { type: "note" }> }[] = [];
           const plans: Extract<ChartDrawing, { type: "trade_plan" }>[] = [];
+          const levelLines: { anchor: number; at: number; color: string; dashed: boolean; id: string }[] = [];
           const selected = options.selectedId;
           ctx.save();
           ctx.font = "600 11px system-ui, sans-serif";
@@ -129,15 +150,20 @@ export function claudePrimitive(
             if (foreground) return;
             const pixel = Math.floor(at) + 0.5;
             ctx.strokeStyle = color;
-            ctx.lineWidth = id && id === selected ? 2 : 1;
+            ctx.lineWidth = 1;
             ctx.setLineDash(dashed ? [5, 4] : []);
             ctx.beginPath();
             ctx.moveTo(left, pixel);
             ctx.lineTo(right, pixel);
             ctx.stroke();
-            ctx.lineWidth = 1;
             ctx.setLineDash([]);
             hit(id, left, right, at - 4, at + 4, 1);
+          }
+          function fillBand(left: number, right: number, a: number, b: number, color: string, alpha: number) {
+            ctx.fillStyle = color;
+            ctx.globalAlpha = alpha;
+            ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(a - b));
+            ctx.globalAlpha = 1;
           }
           function band(
             left: number,
@@ -149,15 +175,21 @@ export function claudePrimitive(
             inactive = false,
           ) {
             if (foreground) return;
-            if (!inactive) {
-              ctx.fillStyle = color;
-              ctx.globalAlpha = id ? 0.17 : 0.08;
-              ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(a - b));
+            if (!inactive) fillBand(left, right, a, b, color, id ? 0.18 : 0.08);
+            if (id) {
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 1;
+              ctx.globalAlpha = 0.4;
+              ctx.strokeRect(Math.floor(left) + 0.5, Math.floor(Math.min(a, b)) + 0.5,
+                Math.max(0, Math.ceil(right) - Math.floor(left) - 1), Math.abs(Math.floor(a) - Math.floor(b)));
               ctx.globalAlpha = 1;
+              hit(id, left, right, a - 4, a + 4, 1);
+              hit(id, left, right, b - 4, b + 4, 1);
+              hit(id, left, right, Math.min(a, b), Math.max(a, b), 0);
+            } else {
+              line(left, right, a, color, inactive);
+              line(left, right, b, color, inactive);
             }
-            line(left, right, a, color, inactive, id);
-            line(left, right, b, color, inactive, id);
-            hit(id, left, right, Math.min(a, b), Math.max(a, b), 0);
           }
           for (const e of options.elements ?? []) {
             const active = engineElementVisible(e, false);
@@ -194,7 +226,7 @@ export function claudePrimitive(
               if (e.type === "DR" && e.equilibrium != null) line(anchor, right, y(e.equilibrium), color, true);
             }
           }
-          for (const d of drawings) {
+          for (const d of drawingsInPaintOrder) {
             const tf = d.anchor_timeframe ?? d.timeframe;
             if (d.visible_on && !d.visible_on.includes(data.timeframe)) continue;
             const end = d.anchor_end_time ?? ("end_time" in d ? d.end_time : undefined);
@@ -212,8 +244,13 @@ export function claudePrimitive(
               for (const part of ["stop", "target", "entry"] as const) {
                 const { title, color } = tradePartStyle(d, part),
                   at = y(d[part]);
-                if (part === "entry") line(anchor, width, at, color, false, d.id);
-                else band(anchor, width, entry, at, color, d.id);
+                if (!foreground) {
+                  if (part !== "entry") {
+                    fillBand(anchor, width, entry, at, part === "stop" ? chartTheme.down : chartTheme.up, 0.12);
+                    hit(d.id, anchor, width, Math.min(entry, at), Math.max(entry, at), 0);
+                  }
+                  levelLines.push({ anchor, at, color, dashed: false, id: d.id });
+                }
                 tag(title, at, color);
               }
               if (foreground) plans.push(d);
@@ -245,77 +282,120 @@ export function claudePrimitive(
               hit(d.id, anchor - 8, anchor + 8, at - 9, at + 9, 2);
               tag(drawingTitle(d), at, color);
             } else if (d.type === "level") {
-              line(anchor, width, y(d.price), color, d.style === "dashed", d.id);
+              if (!foreground) levelLines.push({ anchor, at: y(d.price), color, dashed: d.style === "dashed", id: d.id });
               tag(drawingTitle(d), y(d.price), color);
             } else {
               const high = d.type === "dr" ? d.high : d.top,
                 low = d.type === "dr" ? d.low : d.bottom;
-              band(anchor, width, y(low), y(high), color, d.id);
-              tag(drawingTitle(d), y(high), color);
+              const upper = y(high), lower = y(low);
+              band(anchor, width, lower, upper, color, d.id);
+              if (foreground && d.type === "zone") {
+                const top = Math.max(0, Math.min(upper, lower)), bottom = Math.min(height, Math.max(upper, lower));
+                if (bottom > top) {
+                  const left = anchor + 5;
+                  const baseline = Math.min(top + 15, (top + bottom) / 2 + 4);
+                  ctx.font = "9px system-ui, sans-serif";
+                  const tfWidth = ctx.measureText(tf).width;
+                  ctx.font = "12px system-ui, sans-serif";
+                  const textWidth = Math.min(ctx.measureText(d.label).width, width - left - tfWidth - 9);
+                  if (textWidth > 0) {
+                    const right = left + textWidth + 5 + tfWidth;
+                    ctx.fillStyle = chartTheme.background;
+                    ctx.fillRect(left - 2, baseline - 12, right - left + 4, 15);
+                    ctx.fillStyle = chartTheme.text;
+                    ctx.fillText(d.label, left, baseline, textWidth);
+                    ctx.font = "9px system-ui, sans-serif";
+                    ctx.fillText(tf, left + textWidth + 5, baseline);
+                    occupied.push({ left, right, top: baseline - 12, bottom: baseline + 3 });
+                    hit(d.id, left, right, baseline - 12, baseline + 3, 2);
+                  }
+                }
+              }
               if (d.type === "dr") {
-                line(anchor, width, y(d.eq), color, true, d.id);
+                if (!foreground) levelLines.push({ anchor, at: y(d.eq), color, dashed: true, id: d.id });
+                tag(drawingTitle(d), upper, color);
                 tag("EQ 0.5 · " + formatDrawingPrice(d.symbol, d.eq), y(d.eq), color);
               }
             }
           }
-          const gutter = Math.min(width - 4, Math.max(64, width * 0.2));
-          const left = width - gutter;
-          let cardTop = 4;
-          for (const d of plans) {
-            const maxRows = Math.min(5, Math.floor((height * 0.48 - cardTop - 20) / 15));
-            if (maxRows < 1) break;
-            ctx.font = "11px system-ui, sans-serif";
-            const rows = wrapNoteLines(d.thesis, gutter - 16, (s) => ctx.measureText(s).width);
-            const shown = rows.slice(0, maxRows);
-            if (shown.length < rows.length) shown[shown.length - 1] += "…";
-            const bottom = cardTop + 19 + 15 * shown.length;
-            ctx.fillStyle = textBackground;
-            ctx.fillRect(left + 2, cardTop, gutter - 4, bottom - cardTop);
-            ctx.strokeStyle = selected === d.id ? "white" : "#435770";
-            ctx.strokeRect(left + 2, cardTop, gutter - 4, bottom - cardTop);
-            ctx.fillStyle = "#e7edf6";
-            ctx.fillText(
-              "Тезис · " + (d.anchor_timeframe ?? d.timeframe) + " · RR " + Number(d.rr.toFixed(2)),
-              left + 8,
-              cardTop + 13,
-              gutter - 16,
-            );
-            shown.forEach((s, i) => ctx.fillText(s, left + 8, cardTop + 28 + i * 15, gutter - 16));
-            occupied.push({ left, right: width, top: cardTop, bottom });
-            hit(d.id, left, width, cardTop, bottom, 2);
-            cardTop = bottom + 4;
+          for (const rule of levelLines) line(rule.anchor, width, rule.at, rule.color, rule.dashed, rule.id);
+          if (!foreground) {
+            ctx.restore();
+            return;
           }
-          for (const t of placeChartLabels(tags, { top: cardTop + 12, bottom: height - 3 })) {
-            ctx.font = "600 11px system-ui, sans-serif";
-            const badgeWidth = ctx.measureText(t.tf).width + 8;
-            const length = Math.min(gutter - 6, ctx.measureText(t.text).width + badgeWidth + 7);
+          // Lay out from the bottom up so adjacent labels move above their price lines where possible.
+          const fromBottom = tags.map(t => ({ ...t, desiredY: height - t.desiredY }));
+          for (const t of placeChartLabels(fromBottom, { top: 3, bottom: height - 13 }, 17)) {
+            ctx.font = "9px system-ui, sans-serif";
+            const badgeWidth = ctx.measureText(t.tf).width + 7;
+            ctx.font = "600 12px system-ui, sans-serif";
+            const length = Math.min(width - 6, ctx.measureText(t.text).width + badgeWidth + 7);
             const x = width - length - 3,
-              baseline = t.baseline;
-            if (Math.abs(baseline - t.desiredY) > 1) {
+              baseline = height - t.baseline;
+            if (Math.abs(t.baseline - t.desiredY) > 1) {
               ctx.strokeStyle = t.color;
-              ctx.globalAlpha = 0.75;
-              ctx.lineWidth = 0.8;
               ctx.beginPath();
-              ctx.moveTo(left - 5, t.at);
+              ctx.moveTo(x - 8, t.at);
               ctx.lineTo(x, baseline - 3);
               ctx.stroke();
-              ctx.globalAlpha = 1;
-              ctx.lineWidth = 1;
             }
-            ctx.fillStyle = textBackground;
-            ctx.fillRect(x, baseline - 11, length, 14);
+            const backing = labelBacking(t.color);
+            ctx.fillStyle = backing;
+            ctx.fillRect(x, baseline - 12, length, 15);
             ctx.fillStyle = t.color;
             ctx.fillText(t.text, x + 2, baseline, Math.max(1, length - badgeWidth - 4));
             ctx.font = "9px system-ui, sans-serif";
-            ctx.fillStyle = "#b9c4d2";
+            ctx.fillStyle = contrastLabel(backing);
             ctx.fillText(t.tf, width - badgeWidth, baseline);
             if (selected === t.id) {
               ctx.strokeStyle = t.color;
-              ctx.strokeRect(x, baseline - 11, length, 14);
+              ctx.strokeRect(x, baseline - 12, length, 15);
             }
-            occupied.push({ left: x, right: width, top: baseline - 11, bottom: baseline + 3 });
-            hit(t.id, x, width, baseline - 11, baseline + 3, 2);
+            occupied.push({ left: x, right: width, top: baseline - 12, bottom: baseline + 3 });
+            hit(t.id, x, width, baseline - 12, baseline + 3, 2);
           }
+          const overflow: string[] = [];
+          if (plans.length) {
+            const range = scale.getVisibleLogicalRange();
+            const lastTime = range && series.barsInLogicalRange(range)?.to;
+            const lastX = lastTime == null ? null : scale.timeToCoordinate(lastTime);
+            // Include the last visible candle's full body, even if its center is at a pane edge.
+            const firstBlankX = lastX === null ? width : Math.ceil(lastX + scale.options().barSpacing / 2) + 5;
+            const right = width - 4;
+            const left = Math.max(4, right - 250, firstBlankX);
+            const cardWidth = right - left;
+            let top = 4;
+            for (const d of plans) {
+              ctx.font = "12px system-ui, sans-serif";
+              const heading = "Тезис · " + (d.anchor_timeframe ?? d.timeframe) + " · RR " + Number(d.rr.toFixed(2));
+              if (cardWidth < Math.max(104, ctx.measureText(heading).width + 16)) {
+                overflow.push(d.id);
+                continue;
+              }
+              const rows = wrapNoteLines(d.thesis, cardWidth - 16, s => ctx.measureText(s).width);
+              const cardHeight = 23 + rows.length * 16;
+              for (const box of occupied.filter(box => box.right >= left && box.left <= right).sort((a, b) => a.top - b.top)) {
+                if (top + cardHeight + 4 <= box.top) break;
+                top = Math.max(top, box.bottom + 4);
+              }
+              if (top + cardHeight > height - 4) {
+                overflow.push(d.id);
+                continue;
+              }
+              const bottom = top + cardHeight;
+              ctx.fillStyle = chartTheme.background;
+              ctx.fillRect(left, top, cardWidth, cardHeight);
+              ctx.strokeStyle = selected === d.id ? chartTheme.text : chartTheme.axis;
+              ctx.strokeRect(left + 0.5, top + 0.5, cardWidth - 1, cardHeight - 1);
+              ctx.fillStyle = chartTheme.text;
+              ctx.fillText(heading, left + 8, top + 15);
+              rows.forEach((row, i) => ctx.fillText(row, left + 8, top + 32 + i * 16));
+              occupied.push({ left, right, top, bottom });
+              hit(d.id, left, right, top, bottom, 2);
+              top = bottom + 4;
+            }
+          }
+          reportOverflow(overflow);
           for (const { anchor, at, drawing } of notes) {
             const before = occupied.length;
             paintNote(

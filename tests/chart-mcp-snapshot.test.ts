@@ -34,6 +34,31 @@ async function plot(svg: string) {
   return sharp(chartPng(svg)).extract({ left: 40, top: 110, width: 1020, height: 400 }).raw().toBuffer();
 }
 
+test("chart furniture and both grid directions follow the selected theme", () => {
+  const plain = snapshotSvg("NAS100", "H4", candles, [], []);
+  const gridded = snapshotSvg("NAS100", "H4", candles, [], [], "claude", false, true);
+  assert.match(plain, /<rect width="1200" height="640" fill="#16171B"/);
+  assert.match(plain, /<g[^>]*opacity="0\.04"[^>]*><text[^>]*text-anchor="middle"[^>]*>NAS100 · H4</);
+  assert.doesNotMatch(plain, /Claude drawings|CAPITALIVE|DR \/ EQ/);
+  const header = [...plain.matchAll(/<text [^>]*y="([^"]+)"[^>]*>([^<]+)<\/text>/g)]
+    .filter(match => Number(match[1]) < 60);
+  assert.equal(new Set(header.map(match => match[1])).size, 1);
+  assert.match(header.map(match => match[2]).join(" "), /NAS100.*H4.*O.*H.*L.*C/);
+  const withoutGrid = [...plain.matchAll(/<line /g)].length;
+  assert.equal([...gridded.matchAll(/<line /g)].length, withoutGrid + 7 + 6);
+  assert.equal(withoutGrid, candles.length + 1, "only wicks and the last price line are visible");
+  assert.match(plain, /fill="#9598A1" font-size="1[12]"[^>]*>2025|fill="#9598A1" font-size="1[12]"[^>]*>01-10/);
+});
+
+test("the forming candle, wick, dashed last price and right-axis badge follow the last bar's direction", () => {
+  for (const [close, color] of [[110, "#26A69A"], [96, "#F23645"]] as const) {
+    const svg = snapshotSvg("NAS100", "H4", [{...candles.at(-1)!, close, is_closed:false}], [], []);
+    assert.match(svg, new RegExp(`<line [^>]+stroke="${color}" stroke-width="1"\\/><rect [^>]+fill="${color}"\\/>`));
+    assert.match(svg, new RegExp(`<line [^>]*x2="1100"[^>]*stroke="${color}"[^>]*stroke-dasharray=`));
+    assert.match(svg, new RegExp(`<rect x="1100"[^>]*fill="${color}"[^>]*\\/><text [^>]*>${close}\\.00<`));
+  }
+});
+
 test("renders a bounded PNG with candle bodies and distinct plotted geometry for every overlay type", async () => {
   const png = chartPng(render());
   assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
@@ -54,7 +79,7 @@ test("only visible geometry is plotted and stored label text is escaped", async 
     { ...base, type: "point", time: start - 30000, price: 105, kind: "A", label: "old" },
   ] satisfies ChartDrawing[];
   assert.ok(plain.equals(await plot(render([], offscreen))));
-  for (const item of drawings) assert.ok(render([], [item]).includes("A&lt;&amp;B"));
+  for (const item of drawings) assert.ok(render([], [item]).includes("A&lt;&amp;B"), item.type);
   assert.ok(!render([], [{ ...span, type: "level", style: "solid", price: 101, color: 'url(https://example.org/image.svg)' }]).includes("url(https"));
   const pivot = elements.at(-1)!;
   const active = { ...pivot, status: "active", native_status: "ACTIVE", swept_at: null };
@@ -83,6 +108,7 @@ test("a level's priced label sits in the gutter and its line extends to the righ
     assert.equal(attr(stroke, "x2"),1100);
     assert.ok(attr(title, "x") > 886 && attr(title, "x") < 1100);
     assert.ok(attr(title, "y") < attr(stroke, "y1"));
+    assert.equal(attr(title, "font-size"), 12);
     assert.ok(attr(stroke, "stroke-width") <= 1);
   }
 });
@@ -106,13 +132,41 @@ test("trade entries change with direction while targets and stops have distinct 
   for (const direction of ["long", "short"] as const) {
     const short = direction === "short";
     const svg = render([], [{ ...plan, direction, target: short ? 97 : 115, stop: short ? 115 : 97 }]);
-    for (const [color, price] of [[short ? "#f28491" : "#65d7b3", 105], ["#e2bd75", short ? 97 : 115],
-      ["#a7b2c2", short ? 115 : 97]] as const) {
+    for (const [color, price] of [[short ? "#F23645" : "#26A69A", 105], ["#E0A030", short ? 97 : 115],
+      ["#9598A1", short ? 115 : 97]] as const) {
       assert.match(svg, new RegExp(`<text [^>]*fill="${color}"[^>]*>[^<]*${price}[^<]*</text>`));
     }
     assert.match(svg, /Hold on retest/);
     assert.match(svg, /1\.25/);
   }
+});
+
+test("zones stay below the red risk and green reward, independent of drawing order and direction", async () => {
+  const zone = { ...span, type: "zone", kind: "FVG", label: "Retest", top: 115, bottom: 97, color: "#abcdef" } as const;
+  const plan = drawings.find(d => d.type === "trade_plan")!;
+  for (const direction of ["long", "short"] as const) {
+    const trade = { ...plan, direction, stop: direction === "long" ? 97 : 115, target: direction === "long" ? 115 : 97,
+      colors: { entry: "#111111", stop: "#222222", target: "#333333" } };
+    const svg = render([], [trade, zone]);
+    assert.ok((await plot(svg)).equals(await plot(render([], [zone, trade]))), "inserting a zone after a plan changed the plot");
+    const planFills = [...svg.matchAll(/<rect [^>]*fill="(#[0-9A-F]+)" fill-opacity="0\.12"[^>]*\/>/g)];
+    assert.equal(planFills.length, 2);
+    const [upper, lower] = planFills.sort((a, b) => Number(a[0].match(/ y="([^"]+)"/)![1]) - Number(b[0].match(/ y="([^"]+)"/)![1]));
+    assert.equal(upper[1], direction === "long" ? "#26A69A" : "#F23645");
+    assert.equal(lower[1], direction === "long" ? "#F23645" : "#26A69A");
+    assert.doesNotMatch(upper[0] + lower[0], /stroke="/);
+    assert.match(svg, /fill="#abcdef" fill-opacity="0\.18"[^>]*stroke="#abcdef"[^>]*stroke-opacity="0\.4"/);
+    for (const color of Object.values(trade.colors)) {
+      assert.equal([...svg.matchAll(new RegExp(`<line [^>]*x2="1100"[^>]*stroke="${color}" stroke-width="1"`, "g"))].length, 1);
+    }
+  }
+});
+
+test("dark role overrides retain their color on a readable backing", () => {
+  const svg = render([], [{ ...span, type:"level", role:"B", style:"solid", price:103, color:"blue" }]);
+  const label = svg.match(/<g data-line-label=""[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? "";
+  assert.match(label, /<rect [^>]*fill="#ffffff"/i);
+  assert.match(label, /<text [^>]*fill="blue"[^>]*font-size="12"[^>]*>B — цель 103/);
 });
 
 test("a note of wide letters remains inside its card", async () => {
@@ -170,7 +224,7 @@ test("clean snapshot layers isolate Claude, active engine and historical formati
   assert.match(show("all",true), /<path [^>]*fill="#78869b"/);
 });
 
-test("NAS100 D1 snapshot separates nearby trade and zone labels in the gutter and reserves space for the thesis", async () => {
+test("NAS100 D1 snapshot keeps a verbatim zone label inside the zone and trade labels clear of the thesis", async () => {
   const {readFileSync} = await import("node:fs");
   const recorded = JSON.parse(readFileSync("tests/fixtures/htf-NAS100.json","utf8")).data.D1.candles.slice(-30);
   const daily = recorded.map((c: {time:string;open:{bid:number};high:{bid:number};low:{bid:number};close:{bid:number};is_closed:boolean})=>({
@@ -185,13 +239,16 @@ test("NAS100 D1 snapshot separates nearby trade and zone labels in the gutter an
   const thesis = svg.match(/<g data-thesis-card="">([\s\S]*?)<\/g>/)?.[1] ?? "";
   assert.match(thesis,/Reaction at prior high/);
   const tagGroup = [...svg.matchAll(/<g data-line-label=""[^>]*>([\s\S]*?)<\/g>/g)];
-  assert.equal(tagGroup.length,4);
+  assert.equal(tagGroup.length,3);
+  const zoneGroup = svg.match(/<g data-zone-label=""[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? "";
+  assert.match(zoneGroup, /fill="#D1D4DC"[^>]*>Resistance<\/text>/);
+  assert.match(zoneGroup, /font-size="9"[^>]*>D1</);
   for (const [,group] of tagGroup) {
     assert.match(group,/font-size="9"[^>]*>D1</);
     assert.doesNotMatch(group,/Reaction at prior high/);
   }
   // Bound the actual rasterized ink, including the TF badge and any text outside the nominal background.
-  const boxes = await Promise.all([thesis,...tagGroup.map(([,group]) => group)].map(async group => {
+  const boxes = await Promise.all([thesis,...tagGroup.map(([,group]) => group),zoneGroup].map(async group => {
     const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640"><g font-family="Noto Sans">${group}</g></svg>`;
     const {data,info} = await sharp(chartPng(overlay)).extractChannel("alpha").raw().toBuffer({resolveWithObject:true});
     let left=info.width, top=info.height, right=-1, bottom=-1;
@@ -204,7 +261,8 @@ test("NAS100 D1 snapshot separates nearby trade and zone labels in the gutter an
     return [left,top,right-left+1,bottom-top+1];
   }));
   for (const [i,[x,y,w,h]] of boxes.entries()) {
-    assert.ok(x>=885 && x+w<=1100,"label lies in the right-hand gutter");
+    if (i === boxes.length - 1) assert.ok(x >= 32 && x < 100 && x + w < 885, "zone label starts inside the left edge of the zone");
+    else assert.ok(x>=885 && x+w<=1100,"trade label or thesis lies in the right-hand gutter");
     for(const [nextX,nextY,nextW,nextH] of boxes.slice(i+1)) {
       assert.ok(x+w<=nextX || nextX+nextW<=x || y+h<=nextY || nextY+nextH<=y,"label boxes overlap");
     }

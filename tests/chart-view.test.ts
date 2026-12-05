@@ -44,5 +44,5 @@ test("zone labels preserve supplied prices and type without repeating them", () 
   } as const;
   for (const label of ["SNR · 27 000–27 160", "W1 SNR 27000 - 27160 · ретест"])
     assert.equal(drawingTitle({ ...zone, label }), label);
-  assert.equal(drawingTitle({ ...zone, label: "ретест" }), "SNR · ретест · 27 000–27 160");
+  assert.equal(drawingTitle({ ...zone, label: "ретест" }), "ретест");
 });

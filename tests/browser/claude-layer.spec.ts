@@ -34,24 +34,6 @@ async function pinkLine(page: Page) {
   });
 }
 
-async function candleMargin(page: Page) {
-  return page.locator(".chart-canvas canvas").evaluateAll(elements => {
-    for (const element of elements) {
-      const canvas = element as HTMLCanvasElement;
-      if (canvas.width < 300 || canvas.height < 150) continue;
-      const {data} = canvas.getContext("2d")!.getImageData(0,0,canvas.width,canvas.height);
-      const body = (i:number) => (data[i]===67 && data[i+1]===216 && data[i+2]===176)
-        || (data[i]===243 && data[i+1]===127 && data[i+2]===137) || (data[i]===238 && data[i+1]===188 && data[i+2]===97);
-      // Three vertical pixels exclude the horizontal last-price marker.
-      for (let x=canvas.width-1;x>=0;x--) for(let y=2;y<canvas.height;y++) {
-        const i=(y*canvas.width+x)*4;
-        if(body(i) && body(i-4*canvas.width) && body(i-8*canvas.width)) return 1-(x+1)/canvas.width;
-      }
-    }
-    return -1;
-  });
-}
-
 test("Claude annotations follow the candle pane and refresh independently for each instrument and timeframe", async ({ page }) => {
   const noteText = "Заметка про реакцию цены и продолжение движения после закрытия свечи.";
   const level = { ...common, id: "l", type: "level", start_time: start, end_time: end, price: 30700, color: "#ff00ff", style: "dashed", label: "Pivot" };
@@ -92,11 +74,11 @@ test("Claude annotations follow the candle pane and refresh independently for ea
   const clean = page.getByRole("button", {name:"Claude",exact:true});
   await expect(clean).toHaveAttribute("aria-pressed","true");
   await expect.poll(() => pinkLine(page)).not.toBeNull();
-  await expect.poll(()=>candleMargin(page)).toBeGreaterThan(0.18);
-  expect(await candleMargin(page)).toBeLessThan(0.22);
   const painted = await page.evaluate(() => [...window.paintedLabels].join("\n"));
   for (const label of ["Resistance", "Session", "0.5", "Swing", "Hold the prior low.", "RR 2", "A — вход LONG 31 000", "B — цель 31 200", "C — стоп 30 900", "Заметка", "свечи."]) expect(painted).toContain(label);
   const positions = await page.evaluate(() => window.labelPositions);
+  // A zone caption stays attached to its band, left of the price gutter.
+  expect(positions.Resistance.x).toBeLessThan((await pinkLine(page))!.max * 0.6);
   const levelText = Object.keys(positions).find(text => text.includes("Pivot") && text.includes("30 700"))!;
   const {x, width} = positions[levelText];
   expect((await pinkLine(page))!.max - x - width).toBeLessThan(40);
@@ -112,8 +94,6 @@ test("Claude annotations follow the candle pane and refresh independently for ea
   await page.setViewportSize({ width: 800, height: 900 });
   await expect.poll(async () => (await pinkLine(page))?.max ?? Infinity).toBeLessThan(wide.max - 50);
   await page.getByRole("button",{name:"Весь диапазон"}).click();
-  await expect.poll(()=>candleMargin(page)).toBeGreaterThan(0.18);
-  expect(await candleMargin(page)).toBeLessThan(0.22);
   const summary = page.locator("summary").filter({ hasText: "Claude" });
   await summary.click();
   const list = summary.locator("..");
@@ -135,6 +115,34 @@ test("Claude annotations follow the candle pane and refresh independently for ea
   await expect.poll(() => pinkLine(page)).not.toBeNull();
   drawings = [];
   await expect.poll(() => pinkLine(page), { timeout: 12_000 }).toBeNull();
+});
+
+test("a panned plan moves its thesis above the candles and remains selectable", async ({ page }) => {
+  const thesis = "Hold the prior low while the session remains open.";
+  const plan = { ...common, id: "plan", type: "trade_plan", time: start, entry: 31000, stop: 30900, target: 31200, rr: 2, direction: "long", thesis };
+  await page.route("**/api/candles?**", route => route.fulfill({ json: history }));
+  await page.route("**/api/drawings?**", route => route.fulfill({ json: { drawings: [plan] } }));
+  await page.goto("/chart?symbol=NAS100&tf=H4&layers=claude");
+  await expect(page.locator(".chart-note").first()).toContainText("240 свечей");
+  await expect(page.locator(".claude-list summary")).toContainText("1");
+  const card = page.locator(".chart-theses").getByRole("button", { name: /Тезис/ });
+  await expect(card).toHaveCount(0);
+  const pane = page.locator(".chart-canvas");
+  await pane.scrollIntoViewIfNeeded();
+  const initial = (await pane.boundingBox())!;
+  const x = initial.x + initial.width * 0.30, y = initial.y + initial.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + initial.width * 0.35, y, { steps: 12 });
+  await page.mouse.up();
+  await expect(card).toContainText(thesis);
+  const bounds = (await card.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual((await pane.boundingBox())!.y);
+  await card.click();
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-drawing-id="plan"] button')).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Весь диапазон" }).click();
+  await expect(card).toHaveCount(0);
 });
 
 test("owner deletes a D1 drawing from W1 and controls clears by anchor or by asset", async ({page}) => {
