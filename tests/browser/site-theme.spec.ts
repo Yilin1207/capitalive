@@ -12,8 +12,12 @@ test("public pages share the terminal navigation and fit a narrow viewport", asy
     await expect(link).toHaveAttribute("aria-current","page");
     await expect(page.locator("main h1")).toBeVisible();
     await expect(page.locator("body")).toHaveCSS("color","rgb(237, 238, 242)");
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth), href).toBeLessThanOrEqual(360);
   }
+  await page.setViewportSize({width:320,height:760});
+  const fractal = page.getByRole("combobox",{name:"H4 Fractal High",exact:true});
+  await expect(fractal).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth), "320px H4 range controls").toBeLessThanOrEqual(320);
   await expect(page.locator(".chart-panel").first()).toHaveCSS("border-top-left-radius","0px");
   await expect(page.getByRole("button",{name:"H4",exact:true}).first()).toHaveCSS("border-top-left-radius","0px");
 });

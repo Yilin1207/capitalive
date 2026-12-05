@@ -57,6 +57,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 label, .control-group { display: flex; flex-direction: column; gap: 7px; color: var(--muted); font-size: 13px; }
 .chart-panel { min-width: 0; border: 1px solid var(--line); background: var(--surface); }
 .controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px 20px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.controls > label, .controls select { min-width: 0; max-width: 100%; }
 .controls > label:not(.claude-toggle), .control-group > span { font-size: 11px; font-weight: 600; letter-spacing: .04em; }
 .segmented { display: inline-flex; isolation: isolate; }
 .segmented button { margin-inline-start: -1px; padding-inline: 12px; }
