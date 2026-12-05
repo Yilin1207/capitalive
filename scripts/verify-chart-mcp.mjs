@@ -2,8 +2,10 @@
 // Refuse remote clearing: a production chart can receive concurrent user drawings.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import sharp from 'sharp';
 
 const base = new URL(process.env.MCP_TEST_ORIGIN ?? 'http://127.0.0.1:3137');
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(base.hostname), 'Use an isolated local server');
@@ -26,33 +28,101 @@ function inspect(args) {
   const message = JSON.parse(raw);
   return message.result ?? message;
 }
-function call(name, args) {
+function callTool(name, args) {
   const result = inspect(['--method','tools/call','--tool-name',name,...Object.entries(args).flatMap(([k,v])=>['--tool-arg',k+'='+v])]);
-  assert.ok(!result.isError,name+': '+(result.isError?result.content?.[0]?.text:''));
+  if (result.isError) {
+    const message=result.content?.find(block=>block.type==='text')?.text ?? 'Tool error';
+    throw Error(name+' failed. '+message.replaceAll(process.env.CAPITALIVE_MCP_TOKEN,'[redacted]').slice(0,300));
+  }
   console.log(name,'OK');
-  return JSON.parse(result.content[0].text);
+  return result.content;
+}
+function call(name,args) {
+  const content=callTool(name,args);
+  return JSON.parse(content.find(block=>block.type==='text').text);
+}
+function drawingCall(name,args,expectedScope=scope) {
+  const result=call(name,args);
+  // Check before parsing or navigating. Assertion diagnostics must never print a secret URL.
+  const href=result.chart_url;
+  assert.ok(typeof href==='string' && !href.includes(process.env.CAPITALIVE_MCP_TOKEN),name+' needs a public chart_url');
+  assert.ok(URL.canParse(href),name+' needs an absolute chart_url');
+  const link=new URL(href);
+  assert.ok(link.origin===base.origin && link.pathname==='/chart' && !link.username && !link.password && !link.hash,
+    name+' must link to the local public chart');
+  const params=link.searchParams;
+  assert.ok(params.size===3 && params.get('symbol')===expectedScope.symbol &&
+    params.get('tf')===expectedScope.timeframe && params.get('layer')==='claude',name+' must link to the requested Claude layer');
+  return result;
+}
+async function snapshot() {
+  const content=callTool('get_chart_snapshot',{...scope,limit:96});
+  const images=content.filter(block=>block.type==='image');
+  assert.equal(images.length,1,'Snapshot must return one MCP image');
+  const [{mimeType,data}]=images;
+  assert.equal(mimeType,'image/png');
+  assert.ok(typeof data==='string' && data.length>0,'Snapshot needs a base64 image payload');
+  const bytes=Buffer.from(data,'base64');
+  assert.ok(bytes.toString('base64')===data,'Invalid base64 image payload');
+  const image=sharp(bytes);
+  const {format,width,height}=await image.metadata();
+  assert.equal(format,'png');
+  assert.ok(width>0 && width<=1200 && height>0,'Snapshot width must be at most 1200 px');
+  // Inspect only the candle plot so a title, legend or changed drawing count cannot pass.
+  const plot=await image.extract({left:Math.ceil(width*0.03),top:Math.ceil(height*0.15),
+    width:Math.floor(width*0.88),height:Math.floor(height*0.70)}).removeAlpha().toColourspace('srgb').raw().toBuffer();
+  return plot;
+}
+function countInk(plot,colors,tolerance=0) {
+  let count=0;
+  for (let i=0;i<plot.length;i+=3) {
+    if (colors.some(([r,g,b])=>Math.abs(plot[i]-r)<=tolerance && Math.abs(plot[i+1]-g)<=tolerance && Math.abs(plot[i+2]-b)<=tolerance)) count++;
+  }
+  return count;
 }
 const scope = {symbol:'NAS100',timeframe:'H4'};
-assert.equal(inspect(['--method','tools/list']).tools.length,10);
-assert.equal(call('list_drawings',scope).drawings.length,0,'Use a new isolated test database');
-const candles=call('get_candles',{...scope,limit:12}).candles;
+const toolNames=inspect(['--method','tools/list']).tools.map(tool=>tool.name);
+assert.equal(toolNames.length,11);
+assert.ok(toolNames.includes('get_chart_snapshot'));
+const initial=drawingCall('list_drawings',scope);
+assert.equal(initial.drawings.length,0,'Use a new isolated test database');
+const candles=call('get_candles',{...scope,limit:32}).candles;
 assert.ok(candles.length>=2);
-const last=candles.at(-1),open=candles.at(-2).time,entry=last.close,step=entry*0.002;
+const fixture=JSON.parse(readFileSync(new URL('../tests/fixtures/htf-NAS100.json',import.meta.url),'utf8'));
+const recorded=new Map(fixture.data.H4.candles.map(candle=>[Date.parse(candle.time)/1000,candle]));
+assert.ok(candles.every(candle=>['open','high','low','close'].every(field=>
+  recorded.get(candle.time)?.[field]?.bid===candle[field])),'Use the recorded NAS100 fixture transport');
+const last=candles.at(-1),open=candles[0].time,entry=last.close,step=entry*0.002;
 const pa=call('get_elements',{...scope,limit:10});
 assert.ok(pa.total>0 && pa.elements.every(e=>e.id && e.time && e.status));
+const baseline=await snapshot();
+assert.ok(countInk(baseline,[[68,216,178]])>10,'Missing upward candle bodies');
+assert.ok(countInk(baseline,[[239,132,145]])>10,'Missing downward candle bodies');
+assert.ok(countInk(baseline,[[187,163,255],[120,134,155]])>10,'Missing PA fractal pivots');
 const browser=await chromium.launch();
 try {
   const page=await browser.newPage();
-  await page.goto(base.href);
+  // A non-default symbol and timeframe ensure /chart actually applies the link parameters.
+  const alternate={symbol:'EURUSD',timeframe:'D1'};
+  const alternateLink=drawingCall('list_drawings',alternate,alternate).chart_url;
+  await page.goto(alternateLink);
+  const controls=page.locator('.chart-panel > .controls');
+  await controls.getByRole('button',{name:'D1',exact:true,pressed:true}).waitFor();
+  assert.equal(await controls.getByRole('combobox').inputValue(),'EURUSD');
+  assert.ok(await controls.getByRole('checkbox',{name:'Claude',exact:true}).isChecked());
+  await page.goto(initial.chart_url);
   const name='Inspector chart level';
   const common={...scope,start_time:open+1,label:name};
-  const level=call('draw_level',{...common,price:entry,color:'#FF00A8',style:'dashed'});
+  const level=drawingCall('draw_level',{...common,price:entry+step/2,color:'#FF00A8',style:'dashed'});
   assert.equal(level.start_time,open);
-  const zone=call('draw_zone',{...common,label:'Inspector zone',kind:'custom',top:entry+step,bottom:entry});
-  const dr=call('draw_dr',{...common,label:'Inspector DR',high:entry+step,low:entry-step});
+  const withLevel=await snapshot();
+  const marker=[[255,0,168]];
+  assert.ok(countInk(withLevel,marker,35)>countInk(baseline,marker,35)+10,'The saved level must add magenta pixels in the plot');
+  const zone=drawingCall('draw_zone',{...common,label:'Inspector zone',kind:'custom',top:entry+step,bottom:entry});
+  const dr=drawingCall('draw_dr',{...common,label:'Inspector DR',high:entry+step,low:entry-step});
   assert.ok(Math.abs(dr.eq-entry)<1e-8);
-  const point=call('mark_point',{...scope,time:open,price:entry,kind:'A',label:'Inspector A'});
-  const trade=call('draw_trade_plan',{...scope,time:open,entry,stop:entry-step,target:entry+2*step,thesis:'Inspector chart verification'});
+  const point=drawingCall('mark_point',{...scope,time:open,price:entry,kind:'A',label:'Inspector A'});
+  const trade=drawingCall('draw_trade_plan',{...scope,time:open,entry,stop:entry-step,target:entry+2*step,thesis:'Inspector chart verification'});
   assert.ok(Math.abs(trade.rr-2)<1e-8);
   // Poll happens in the open page; no reload between writes, toggle and deletes.
   const summary=page.locator('summary').filter({hasText:'Claude'});
@@ -60,12 +130,18 @@ try {
   await page.getByText(name,{exact:false}).last().waitFor({timeout:20000});
   await page.getByText('Inspector chart verification',{exact:false}).last().waitFor({timeout:20000});
   const toggle=page.getByRole('checkbox',{name:'Claude',exact:true});
-  await toggle.uncheck();await toggle.check();
-  assert.equal(call('list_drawings',scope).drawings.length,5);
-  assert.equal(call('delete_drawing',{id:level.id}).deleted.id,level.id);
-  const cleared=call('clear_drawings',scope);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  assert.equal(drawingCall('list_drawings',scope).drawings.length,5);
+  const annotated=await snapshot();
+  assert.ok(!annotated.equals(withLevel),'Adding the other four drawings must change the plot');
+  assert.equal(drawingCall('delete_drawing',{id:level.id}).deleted.id,level.id);
+  const cleared=drawingCall('clear_drawings',scope);
   assert.deepEqual(cleared.deleted_ids.sort(),[zone.id,dr.id,point.id,trade.id].sort());
   await summary.waitFor({state:'hidden',timeout:20000});
-  assert.equal(call('list_drawings',scope).drawings.length,0);
-  console.log('Inspector + open chart: ten tools, five shapes, toggle and cleanup OK.');
+  assert.equal(drawingCall('list_drawings',scope).drawings.length,0);
+  assert.ok((await snapshot()).equals(baseline),'Clearing drawings must restore the recorded candle and PA plot');
+  console.log('Inspector and Chromium verified 11 tools, local chart links, candle and PA pixels, five drawings and cleanup.');
 } finally {await browser.close();}

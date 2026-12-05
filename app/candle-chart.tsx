@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CandlestickSeries, ColorType, CrosshairMode, createChart, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "@/lib/candle-data";
 import AnalysisChart from "./analysis-chart";
@@ -10,11 +11,35 @@ import { claudePrimitive } from "./claude-primitive";
 function utc(value: string) { return `${value.replace("T", " ").replace(".000Z", "").replace("Z", "")} UTC`; }
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 6 });
 
-export default function CandleChart({ instruments }: { instruments: { symbol: string; name: string }[] }) {
-  const [symbol, setSymbol] = useState("NAS100");
-  const [timeframe, setTimeframe] = useState<Timeframe>("H4");
+type ChartProps = { instruments: { symbol: string; name: string }[] };
+type ChartSelection = { symbol: string; timeframe: Timeframe; claudeVisible: boolean };
+const defaultSelection: ChartSelection = { symbol: "NAS100", timeframe: "H4", claudeVisible: true };
+
+export default function CandleChart({ instruments }: ChartProps) {
+  const [selection, setSelection] = useState(defaultSelection);
+  return <ChartPanel instruments={instruments} selection={selection} onChange={setSelection} />;
+}
+
+export function LinkedCandleChart({ instruments }: ChartProps) {
+  const query = useSearchParams();
+  const symbol = instruments.find(item => item.symbol === query.get("symbol"))?.symbol ?? defaultSelection.symbol;
+  const timeframe = TIMEFRAMES.find(value => value === query.get("tf")) ?? defaultSelection.timeframe;
+  const claudeVisible = (query.get("layer") ?? "claude") === "claude";
+  function update(next: ChartSelection) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("symbol", next.symbol);
+    url.searchParams.set("tf", next.timeframe);
+    url.searchParams.set("layer", next.claudeVisible ? "claude" : "none");
+    window.history.pushState(null, "", url);
+  }
+  return <ChartPanel instruments={instruments} selection={{ symbol, timeframe, claudeVisible }} onChange={update} />;
+}
+
+function ChartPanel({ instruments, selection, onChange }: ChartProps & {
+  selection: ChartSelection; onChange: (value: ChartSelection) => void;
+}) {
+  const { symbol, timeframe, claudeVisible } = selection;
   const [side, setSide] = useState<PriceSide>("bid");
-  const [claudeVisible, setClaudeVisible] = useState(true);
   const { drawings, failed: drawingsFailed } = useClaudeDrawings(symbol, timeframe, claudeVisible);
   const [data, setData] = useState<CandleResponse | null>(null);
   const [selected, setSelected] = useState<Candle | null>(null);
@@ -117,16 +142,16 @@ export default function CandleChart({ instruments }: { instruments: { symbol: st
   const currentPeriod = data?.metadata.diagnostics.current_period;
   return <section className="chart-panel" aria-label="Свечной график">
     <div className="controls">
-      <label>Инструмент<select value={symbol} onChange={event => setSymbol(event.target.value)}>
+      <label>Инструмент<select value={symbol} onChange={event => onChange({ ...selection, symbol: event.target.value })}>
         {instruments.map(item => <option key={item.symbol} value={item.symbol}>{item.symbol} · {item.name}</option>)}
       </select></label>
       <div className="control-group"><span>Период</span><div className="segmented">
-        {TIMEFRAMES.map(value => <button key={value} aria-pressed={value === timeframe} onClick={() => setTimeframe(value)}>{value}</button>)}
+        {TIMEFRAMES.map(value => <button key={value} aria-pressed={value === timeframe} onClick={() => onChange({ ...selection, timeframe: value })}>{value}</button>)}
       </div></div>
       <div className="control-group"><span>Сторона цены</span><div className="segmented">
         {(["bid", "ask"] as const).map(value => <button key={value} aria-pressed={value === side} onClick={() => setSide(value)}>{value.toUpperCase()}</button>)}
       </div></div>
-      <label className="claude-toggle"><input type="checkbox" checked={claudeVisible} onChange={event => setClaudeVisible(event.target.checked)} />Claude</label>
+      <label className="claude-toggle"><input type="checkbox" checked={claudeVisible} onChange={event => onChange({ ...selection, claudeVisible: event.target.checked })} />Claude</label>
       <button className="fit-button" onClick={() => chart.current?.timeScale().fitContent()}>Весь диапазон</button>
       <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
     </div>
