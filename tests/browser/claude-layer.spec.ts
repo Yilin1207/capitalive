@@ -37,8 +37,11 @@ async function pinkLine(page: Page) {
 test("Claude annotations follow the candle pane and refresh independently for each instrument and timeframe", async ({ page }) => {
   const noteText = "Заметка про реакцию цены и продолжение движения после закрытия свечи.";
   const level = { ...common, id: "l", type: "level", start_time: start, end_time: end, price: 30700, color: "#ff00ff", style: "dashed", label: "Pivot" };
+  const lateZone = "Зона входа на последней свече у уровня торгового плана";
   let drawings: Record<string, unknown>[] = [
     level,
+    { ...common, id: "late", type: "zone", start_time: Date.parse(history.candles.at(-1)!.time)/1000,
+      top: 31000.1, bottom: 30999.9, kind: "SNR", label: lateZone },
     { ...common, id: "z", type: "zone", start_time: start, end_time: end, top: 31080, bottom: 31030, kind: "SNR", label: "Resistance" },
     { ...common, id: "d", type: "dr", start_time: start, end_time: end, high: 31080, low: 31000, eq: 31040, label: "Session" },
     { ...common, id: "m", type: "point", time: start, price: 31000, kind: "fractal_low", label: "Swing" },
@@ -77,6 +80,9 @@ test("Claude annotations follow the candle pane and refresh independently for ea
   const painted = await page.evaluate(() => [...window.paintedLabels].join("\n"));
   for (const label of ["Resistance", "Session", "0.5", "Swing", "Hold the prior low.", "RR 2", "A — вход LONG 31 000", "B — цель 31 200", "C — стоп 30 900", "Заметка", "свечи."]) expect(painted).toContain(label);
   const positions = await page.evaluate(() => window.labelPositions);
+  const entry = positions["A — вход LONG 31 000"], zone = positions[lateZone];
+  expect(zone.x + zone.width).toBeGreaterThan(entry.x);
+  expect(Math.abs(zone.y - entry.y)).toBeGreaterThanOrEqual(15);
   // A zone caption stays attached to its band, left of the price gutter.
   expect(positions.Resistance.x).toBeLessThan((await pinkLine(page))!.max * 0.6);
   const levelText = Object.keys(positions).find(text => text.includes("Pivot") && text.includes("30 700"))!;

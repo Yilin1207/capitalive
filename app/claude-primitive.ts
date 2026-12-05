@@ -325,7 +325,11 @@ export function claudePrimitive(
           }
           // Lay out from the bottom up so adjacent labels move above their price lines where possible.
           const fromBottom = tags.map(t => ({ ...t, desiredY: height - t.desiredY }));
-          for (const t of placeChartLabels(fromBottom, { top: 3, bottom: height - 13 }, 17)) {
+          ctx.font = "600 12px system-ui, sans-serif";
+          const tagLeft = width - tags.reduce((max,t) => Math.max(max,ctx.measureText(t.text).width),0) - 36;
+          const reserved = occupied.filter(box => box.right > tagLeft)
+            .map(box => ({top:height - box.bottom - 14, bottom:height - box.top + 5}));
+          for (const t of placeChartLabels(fromBottom, { top: 3, bottom: height - 13 }, 17, reserved)) {
             ctx.font = "9px system-ui, sans-serif";
             const badgeWidth = ctx.measureText(t.tf).width + 7;
             ctx.font = "600 12px system-ui, sans-serif";

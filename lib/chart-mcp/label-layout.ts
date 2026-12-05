@@ -1,19 +1,26 @@
-/** Baselines share a column. Preserve price order and move only labels that need room. */
+type Interval = {top:number; bottom:number};
+
+/** Baselines share a column. Exclude the open intervals reserved for other annotations. */
 export function placeChartLabels<T extends {desiredY: number}>(
-  items: readonly T[], bounds: {top: number; bottom: number}, minGap = 16,
+  items: readonly T[], bounds: Interval, minGap = 16, reserved: readonly Interval[] = [],
 ): (T & {baseline: number})[] {
   if (minGap <= 0 || bounds.bottom < bounds.top) return [];
-  const capacity = Math.floor((bounds.bottom - bounds.top) / minGap) + 1;
-  const ranked = [...items].sort((a, b) => a.desiredY - b.desiredY).slice(0, capacity);
+  const ascending = [...reserved].sort((a,b) => a.top - b.top);
+  const descending = [...reserved].sort((a,b) => b.bottom - a.bottom);
+  const nextFree = (y:number) => ascending.reduce((at,box) => box.top < at && at < box.bottom ? box.bottom : at,y);
+  const prevFree = (y:number) => descending.reduce((at,box) => box.top < at && at < box.bottom ? box.top : at,y);
+  // Reserve enough space for subsequent labels, including gaps around the zone text.
+  const latest: number[] = [];
+  let ceiling = prevFree(bounds.bottom);
+  while (latest.length < items.length && ceiling >= bounds.top) {
+    latest.push(ceiling);
+    ceiling = prevFree(ceiling - minGap);
+  }
+  latest.reverse();
+  const ranked = [...items].sort((a,b) => a.desiredY - b.desiredY).slice(0,latest.length);
   let baseline = bounds.top - minGap;
-  const placed = ranked.map(item => {
-    baseline = Math.max(bounds.top, item.desiredY, baseline + minGap);
+  return ranked.map((item,i) => {
+    baseline = Math.min(latest[i], nextFree(Math.max(bounds.top, item.desiredY, baseline + minGap)));
     return {...item, baseline};
   });
-  let ceiling = bounds.bottom;
-  for (let i = placed.length - 1; i >= 0; i--) {
-    placed[i].baseline = Math.min(placed[i].baseline, ceiling);
-    ceiling = placed[i].baseline - minGap;
-  }
-  return placed;
 }
