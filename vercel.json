@@ -5,5 +5,19 @@
       "feature/capitalive-2-1-htf-snr": false,
       "feature/the-edge-knowledge": false
     }
+  },
+  "functions": {
+    "app/api/price-alerts/consume/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "capitalive-bid-alerts" }]
+    },
+    "app/api/price-alerts/watchdog/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "recover-price-alerts": {
+      "schedule": "0 * * * *",
+      "function": "api/price-alerts/watchdog"
+    }
   }
 }

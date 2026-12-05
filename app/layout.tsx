@@ -5,6 +5,8 @@ import "./market-feed.css";
 
 export const metadata: Metadata = {
   title: "Capitalive — графики и исследования",
+  appleWebApp: { capable: true, title: "Capitalive" },
+  icons: { apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

@@ -2,7 +2,7 @@ import { ACTIVE_RESEARCH_SYMBOLS } from '@/lib/active-research-markets';
 import { TIMEFRAMES } from '@/lib/candle-data';
 import { clearDrawings, deleteDrawing, listDrawings } from '@/lib/chart-mcp/drawings';
 import { DrawingInputError } from '@/lib/chart-mcp/model';
-import { requestOrigin, validChartToken } from '@/lib/chart-mcp/auth';
+import { authorizeChartOwner } from '@/lib/chart-mcp/auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,7 @@ function chartScope(request:Request) {
 
 export async function GET(request:Request) {
   const {symbol,timeframe,query,valid} = chartScope(request);
-  if (query.get('owner') === '1') return authorize(request) ?? Response.json({owner:true},{headers});
+  if (query.get('owner') === '1') return authorizeChartOwner(request) ?? Response.json({owner:true},{headers});
   if (!symbol || !valid) return Response.json({error:'Unsupported symbol or timeframe.'},{status:400,headers});
   try {
     return Response.json({symbol,timeframe,layer:'claude',drawings:await listDrawings(symbol,timeframe)},{headers});
@@ -29,17 +29,8 @@ export async function GET(request:Request) {
   }
 }
 
-function authorize(request:Request) {
-  const bearer = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-  if (!validChartToken(bearer,process.env.CAPITALIVE_MCP_TOKEN))
-    return Response.json({error:'A valid connector token is required.'},{status:401,headers});
-  const origin = request.headers.get('origin');
-  if (origin && origin !== requestOrigin(request))
-    return Response.json({error:'Unexpected origin.'},{status:403,headers});
-}
-
 export async function DELETE(request:Request) {
-  const denied = authorize(request);
+  const denied = authorizeChartOwner(request);
   if (denied) return denied;
   const {symbol,timeframe,query,valid} = chartScope(request);
   if (!symbol || !valid) return Response.json({error:'Unsupported symbol or timeframe.'},{status:400,headers});
