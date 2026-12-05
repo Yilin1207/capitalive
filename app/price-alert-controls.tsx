@@ -23,7 +23,18 @@ async function alertRequest(token: string, action?: Action, subscription?: PushS
   if (!response.ok) throw new Error("Сервис уведомлений временно недоступен. Повторите попытку.");
   const result = await response.json();
   if (action && result.ok !== true) throw new Error("Сервер не подтвердил операцию. Повторите попытку.");
+  if (action === "status" && typeof result.subscribed !== "boolean") throw new Error("Не удалось проверить состояние подписки. Повторите попытку.");
   return result;
+}
+
+function describeError(reason: unknown) {
+  if (reason instanceof TypeError || (reason instanceof DOMException && reason.name === "NetworkError")) {
+    return "Не удалось подключиться к сервису уведомлений. Проверьте соединение и повторите попытку.";
+  }
+  if (reason instanceof DOMException && reason.name === "NotAllowedError") {
+    return "Браузер не разрешил подписку. Проверьте разрешение на уведомления в настройках.";
+  }
+  return reason instanceof Error && reason.name === "Error" ? reason.message : "Не удалось завершить операцию. Повторите попытку.";
 }
 
 function deviceSupport() {
@@ -55,6 +66,21 @@ async function loadDevice(token: string): Promise<Device> {
   return { manager, key, subscription, enabled };
 }
 
+async function enroll(token: string, device: Device) {
+  const previous = await device.manager.getSubscription();
+  if (previous) {
+    // A previous request may have committed before its response was lost.
+    if ((await alertRequest(token, "status", previous)).subscribed) return previous;
+    await previous.unsubscribe();
+  }
+  const subscription = await device.manager.subscribe({ userVisibleOnly: true, applicationServerKey: device.key });
+  if (subscription.endpoint === previous?.endpoint) {
+    throw new Error("Браузер не обновил истёкшую подписку. Повторите попытку.");
+  }
+  await alertRequest(token, "subscribe", subscription);
+  return subscription;
+}
+
 function AlertSettings({ token }: { token: string }) {
   const [support, setSupport] = useState(deviceSupport);
   const [device, setDevice] = useState<Device | null>(null);
@@ -69,7 +95,7 @@ function AlertSettings({ token }: { token: string }) {
     setDevice(null);
     setError("");
     loadDevice(token).then(value => { if (current) setDevice(value); })
-      .catch(reason => { if (current) setError(reason instanceof TypeError ? "Не удалось подключиться к сервису уведомлений." : reason.message); });
+      .catch(reason => { if (current) setError(describeError(reason)); });
     return () => { current = false; };
   }, [token, support, revision]);
 
@@ -80,7 +106,7 @@ function AlertSettings({ token }: { token: string }) {
     setError("");
     setNotice("");
     try {
-      let subscription = device.subscription;
+      const subscription = device.subscription;
       if (action === "subscribe") {
         // iOS requires the permission prompt to be initiated directly by the tap.
         const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
@@ -89,11 +115,8 @@ function AlertSettings({ token }: { token: string }) {
           else setNotice("Для включения уведомлений разрешите их показ.");
           return;
         }
-        subscription ??= await device.manager.subscribe({ userVisibleOnly: true, applicationServerKey: device.key });
-        // Keep the local subscription available if the server cannot accept it on this attempt.
-        setDevice({ ...device, subscription });
-        await alertRequest(token, action, subscription);
-        setDevice({ ...device, subscription, enabled: true });
+        const active = await enroll(token, device);
+        setDevice({ ...device, subscription: active, enabled: true });
       } else if (subscription) {
         const result = await alertRequest(token, action, subscription);
         if (action === "test" && result.subscribed === false) {
@@ -110,9 +133,8 @@ function AlertSettings({ token }: { token: string }) {
         }
       }
     } catch (reason) {
-      const environment = deviceSupport();
-      setSupport(environment);
-      setError(reason instanceof Error && reason.name === "Error" ? reason.message : "Не удалось завершить операцию. Повторите попытку.");
+      setSupport(deviceSupport());
+      setError(describeError(reason));
     } finally {
       pending.current = false;
       setBusy(false);

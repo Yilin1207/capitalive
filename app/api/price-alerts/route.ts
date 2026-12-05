@@ -33,6 +33,8 @@ export async function POST(request: Request) {
         return Response.json({ ok: true, subscribed: true }, { headers });
       case "unsubscribe":
         await unregisterDevice(sub);
+        // The committed deletion already blocks sends, even if the refresh is delayed.
+        await ensureAlertMonitor().catch(() => {});
         return Response.json({ ok: true, subscribed: false }, { headers });
       case "status": {
         const subscribed = await isSubscribed(sub);

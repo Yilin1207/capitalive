@@ -2,6 +2,7 @@ import {authorizeChartOwner} from '@/lib/chart-mcp/auth';
 import {ensureAlertMonitor, readAlertMonitorStatus} from '@/lib/price-alerts/schedule';
 
 export const runtime = 'nodejs';
+export const preferredRegion = 'iad1';
 export const dynamic = 'force-dynamic';
 const headers = {'Cache-Control':'no-store'};
 

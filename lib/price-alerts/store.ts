@@ -1,10 +1,11 @@
 import "server-only";
 import { createHash, ECDH, randomUUID } from "node:crypto";
-import { generateVAPIDKeys, sendNotification, type PushSubscription, type VapidKeys } from "web-push";
+import { generateVAPIDKeys, sendNotification, WebPushError, type PushSubscription, type VapidKeys } from "web-push";
 import { drawingNamespace, drawingsDatabase } from "../chart-mcp/drawings";
 import type { LevelRole } from "../chart-mcp/model";
 
 export class SubscriptionInputError extends Error {}
+class RetryablePushRejection extends Error {}
 type Subscription = PushSubscription & { expirationTime: number | null };
 type Notification = { title: string; body: string; tag: string; symbol: string; timeframe: string };
 const deliveryWindowMs = 300_000;
@@ -132,13 +133,15 @@ async function send(db: Database, ns: string, payload: string, notification: Not
     });
     return true;
   } catch (error) {
-    if (isRecord(error) && (error.statusCode === 404 || error.statusCode === 410)) {
+    if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
       await db.query("DELETE FROM capital_price_alert_devices WHERE namespace = $1 AND id = $2 AND payload = $3",
         [ns, digest(sub.endpoint), payload]);
       return false;
     }
     // Provider errors can contain the secret endpoint and response body.
-    throw new Error("Push service temporarily unavailable.");
+    if (error instanceof WebPushError && (error.statusCode === 429 || error.statusCode === 503))
+      throw new RetryablePushRejection("Push service temporarily rejected delivery.");
+    throw new Error("Push service did not confirm delivery.");
   }
 }
 
@@ -176,20 +179,31 @@ export async function dispatchTouch(deviceId: string, drawingId: string, role: L
   const scope = [ns, deviceId, drawingId, role, lease];
   const match = "namespace = $1 AND device_id = $2 AND drawing_id = $3 AND role = $4 AND lease_token = $5";
   const keys = await signingKeys(db, ns);
-  // Cascades revoke the claim if either the drawing or the subscription was removed before delivery.
-  const live = await db.query(`SELECT d.payload FROM capital_price_alert_devices d JOIN capital_price_alert_deliveries r
-    ON r.namespace = d.namespace AND r.device_id = d.id
-    WHERE r.namespace = $1 AND r.device_id = $2 AND r.drawing_id = $3 AND r.role = $4 AND r.lease_token = $5
-    AND (d.expires_ms IS NULL OR d.expires_ms > $6) AND d.armed_ms <= $7`, [...scope, Date.now(), observationStartMs]);
+  const attemptingAt = Date.now();
+  if (attemptingAt > deadline) return;
+  // 0 is an unsubmitted lease, 2 is a committed send attempt, and 1 confirms provider acceptance.
+  // Only 0 can be reclaimed on timeout. A crash or a lost response after this commit must never resend.
+  const deviceMatch = "d.namespace = capital_price_alert_deliveries.namespace AND d.id = capital_price_alert_deliveries.device_id";
+  const attempted = await db.query(`UPDATE capital_price_alert_deliveries SET delivered = 2 WHERE ${match}
+    AND delivered = 0 AND lease_until > $6 AND EXISTS (
+      SELECT 1 FROM capital_price_alert_devices d WHERE ${deviceMatch}
+      AND (d.expires_ms IS NULL OR d.expires_ms > $7) AND d.armed_ms <= $8)
+    RETURNING (SELECT d.payload FROM capital_price_alert_devices d WHERE ${deviceMatch}) AS payload`,
+  [...scope, attemptingAt, attemptingAt, observationStartMs]);
   const ttl = Math.floor((deadline - Date.now()) / 1000);
-  if (!live.length || ttl < 0) return;
-  const topic = digest(JSON.stringify([ns, drawingId, role])).slice(0, 32);
+  if (!attempted.length) return;
   const release = `DELETE FROM capital_price_alert_deliveries WHERE ${match}`;
+  if (ttl < 0) {
+    // The database round trip consumed the remaining TTL; no request has left this process.
+    await db.query(release, scope);
+    return;
+  }
+  const topic = digest(JSON.stringify([ns, drawingId, role])).slice(0, 32);
   let accepted;
   try {
-    accepted = await send(db, ns, live[0].payload, notification, keys, topic, ttl);
+    accepted = await send(db, ns, attempted[0].payload, notification, keys, topic, ttl);
   } catch (error) {
-    await db.query(release, scope);
+    if (error instanceof RetryablePushRejection) await db.query(release, scope);
     throw error;
   }
   await db.query(accepted ? `UPDATE capital_price_alert_deliveries SET delivered = 1 WHERE ${match}` : release, scope);

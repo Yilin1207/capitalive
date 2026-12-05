@@ -73,7 +73,7 @@ test("the installed worker hands a simulated push to the OS after the chart wind
   expect(notifications).toContainEqual([message.title, message.body, message.tag]);
 });
 
-test("device enrollment requires a tap and restores browser permission and server state on reload", async ({ page }) => {
+async function simulatePushProvider(page: Page) {
   await page.addInitScript(({ token, endpoint }) => {
     localStorage.setItem("capitalive.chart.owner", token);
     Object.defineProperty(Notification, "permission", { get: () => localStorage.getItem("test.permission") ?? "default" });
@@ -82,32 +82,52 @@ test("device enrollment requires a tap and restores browser permission and serve
       localStorage.setItem("test.permission", "granted");
       return "granted";
     } });
-    const subscription = {
-      endpoint,
-      toJSON() { return { endpoint, expirationTime: null, keys: { auth: "fake-auth", p256dh: "fake-key" } }; },
+    const subscription = (url: string) => ({
+      endpoint: url,
+      toJSON() { return { endpoint: url, expirationTime: null, keys: { auth: "fake-auth", p256dh: "fake-key" } }; },
       async unsubscribe() { localStorage.removeItem("test.subscribed"); return true; },
-    };
+    });
     Object.defineProperty(PushManager.prototype, "subscribe", { value: async (options: PushSubscriptionOptionsInit) => {
       if (!options.userVisibleOnly || !(options.applicationServerKey instanceof Uint8Array) ||
           options.applicationServerKey.byteLength !== 65) throw new Error("invalid subscription options");
-      localStorage.setItem("test.subscribed", "1");
-      return subscription;
+      let url = localStorage.getItem("test.subscribed");
+      if (!url) {
+        const count = Number(localStorage.getItem("test.issued") ?? 0) + 1;
+        url = endpoint + "/" + count;
+        localStorage.setItem("test.issued", String(count));
+        localStorage.setItem("test.subscribed", url);
+      }
+      return subscription(url);
     } });
-    Object.defineProperty(PushManager.prototype, "getSubscription", { value: async () => localStorage.getItem("test.subscribed") ? subscription : null });
+    Object.defineProperty(PushManager.prototype, "getSubscription", { value: async () => {
+      const url = localStorage.getItem("test.subscribed");
+      return url ? subscription(url) : null;
+    } });
   }, { token, endpoint });
+}
+
+async function reopen(page: Page) {
+  await page.reload();
+  await page.getByRole("button", { name: "Выйти", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Уведомления", exact: true }).click();
+}
+
+test("device enrollment requires a tap and replaces expired subscriptions after a test or reload", async ({ page }) => {
+  await simulatePushProvider(page);
   const actions: string[] = [];
-  let registered = false;
+  const enrollments: string[] = [];
+  let registered: string | null = null;
   await page.route("**/api/price-alerts", route => {
     const req = route.request();
     expect(req.headers().authorization).toBe("Bearer " + token);
     if (req.method() === "GET") return route.fulfill({ json: { publicKey } });
     const data = req.postDataJSON();
-    expect(data.subscription.endpoint).toBe(endpoint);
     actions.push(data.action);
-    if (data.action === "subscribe") registered = true;
-    if (data.action === "unsubscribe") registered = false;
-    if (data.action === "test" && !registered) return route.fulfill({ status: 404, json: { error: "No active subscription on this device." } });
-    return route.fulfill({ json: { ok: true, subscribed: registered } });
+    if (data.action === "subscribe") { registered = data.subscription.endpoint; enrollments.push(data.subscription.endpoint); }
+    if (data.action === "unsubscribe") registered = null;
+    const subscribed = registered === data.subscription.endpoint;
+    if (data.action === "test" && !subscribed) return route.fulfill({ status: 404, json: { error: "No active subscription on this device." } });
+    return route.fulfill({ json: { ok: true, subscribed } });
   });
   const dialog = await chart(page);
   const enable = dialog.getByRole("button", { name: "Включить уведомления", exact: true });
@@ -121,30 +141,63 @@ test("device enrollment requires a tap and restores browser permission and serve
   await sendTest.click();
   await expect(dialog.getByRole("status")).toContainText("Тест отправлен");
   expect(actions).toEqual(["subscribe", "test"]);
-  async function reopen() {
-    await page.reload();
-    await page.getByRole("button", { name: "Выйти", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Уведомления", exact: true }).click();
-  }
-  await reopen();
+  await reopen(page);
   await expect(disable).toBeEnabled();
   expect(actions.at(-1)).toBe("status");
-  registered = false;
+  registered = null;
   await sendTest.click();
   await expect(enable).toBeEnabled();
   await enable.click();
   await expect(disable).toBeEnabled();
-  registered = false;
-  await reopen();
+  expect(enrollments).toEqual([endpoint + "/1", endpoint + "/2"]);
+  registered = null;
+  await reopen(page);
   await expect(enable).toBeEnabled();
   expect(actions.at(-1)).toBe("status");
   await enable.click();
   await disable.click();
   await expect(enable).toBeEnabled();
+  expect(enrollments).toEqual([endpoint + "/1", endpoint + "/2", endpoint + "/3"]);
   expect(actions.slice(-2)).toEqual(["subscribe", "unsubscribe"]);
   expect(await page.evaluate(() => localStorage.getItem("test.subscribed"))).toBeNull();
   await page.evaluate(() => localStorage.setItem("test.permission", "denied"));
-  await reopen();
+  await reopen(page);
   await expect(dialog).toContainText("настройках");
   await expect(enable).toHaveCount(0);
+});
+
+test("an uncertain enrollment preserves a registered endpoint and rotates only after confirmed absence", async ({ page }) => {
+  await simulatePushProvider(page);
+  const enrollments: string[] = [];
+  let registered: string | null = null;
+  let statusUnavailable = true;
+  await page.route("**/api/price-alerts", route => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { publicKey } });
+    const { action, subscription } = req.postDataJSON();
+    if (action === "subscribe") {
+      registered = subscription.endpoint;
+      enrollments.push(subscription.endpoint);
+      if (enrollments.length === 1) return route.abort("connectionreset");
+    }
+    if (action === "status" && statusUnavailable) return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+    return route.fulfill({ json: { ok: true, subscribed: registered === subscription.endpoint } });
+  });
+  const dialog = await chart(page);
+  const enable = dialog.getByRole("button", { name: "Включить уведомления", exact: true });
+  const disable = dialog.getByRole("button", { name: "Отключить уведомления", exact: true });
+  await enable.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await reopen(page);
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("test.subscribed"))).toBe(endpoint + "/1");
+  statusUnavailable = false;
+  await dialog.getByRole("button", { name: "Повторить проверку" }).click();
+  await expect(disable).toBeEnabled();
+  expect(enrollments).toEqual([endpoint + "/1"]);
+  registered = null;
+  await reopen(page);
+  await enable.click();
+  await expect(disable).toBeEnabled();
+  expect(enrollments).toEqual([endpoint + "/1", endpoint + "/2"]);
 });

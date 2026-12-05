@@ -232,3 +232,67 @@ test("a revoked response for old credentials does not erase or suppress the rene
   await touch();
   assert.equal(sent.length, 2);
 });
+
+test("an accepted push with a lost response stays final after a restart and lease expiration", async t => {
+  const sub = parseSubscription(await fixture(t));
+  const observed = Date.now();
+  let now = observed;
+  t.mock.method(Date, "now", () => now);
+  await registerDevice(sub);
+  const [{ id }] = await listAlertDevices();
+  const level = await newLevel();
+  let acceptedByProvider = 0;
+  pushService(t, async () => {
+    acceptedByProvider++;
+    if (acceptedByProvider === 1) throw new Error("connection closed after provider accepted");
+    return 201;
+  });
+  const touch = () => dispatchTouch(id, level.id, "A", notice, observed);
+  await assert.rejects(touch());
+  await closeArchive();
+  now += 60_001;
+  await Promise.all([touch(), touch()]);
+  assert.equal(acceptedByProvider, 1);
+});
+
+test("a failing database acknowledgement after a successful push cannot cause a second send", async t => {
+  const sub = parseSubscription(await fixture(t));
+  const observed = Date.now();
+  let now = observed;
+  t.mock.method(Date, "now", () => now);
+  await registerDevice(sub);
+  const [{ id }] = await listAlertDevices();
+  const level = await newLevel();
+  const sent = pushService(t);
+  const db = await archiveDatabase();
+  await db.query(`CREATE TRIGGER fail_ack BEFORE UPDATE OF delivered ON capital_price_alert_deliveries
+    WHEN NEW.delivered = 1 BEGIN SELECT RAISE(ABORT, 'ack unavailable'); END`);
+  const touch = () => dispatchTouch(id, level.id, "A", notice, observed);
+  await assert.rejects(touch());
+  assert.equal(sent.length, 1);
+  await db.query("DROP TRIGGER fail_ack");
+  await closeArchive();
+  now += 60_001;
+  await touch();
+  assert.equal(sent.length, 1);
+});
+
+test("rate limiting allows another attempt and a permanent provider rejection is final", async t => {
+  const sub = parseSubscription(await fixture(t));
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await registerDevice(sub);
+  const [{ id }] = await listAlertDevices();
+  const level = await newLevel();
+  const observed = now;
+  const touch = () => dispatchTouch(id, level.id, "A", notice, observed);
+  let status = 429;
+  const sent = pushService(t, () => status);
+  await assert.rejects(touch());
+  status = 403;
+  await assert.rejects(touch());
+  assert.equal(sent.length, 2);
+  now += 60_001;
+  await touch();
+  assert.equal(sent.length, 2);
+});

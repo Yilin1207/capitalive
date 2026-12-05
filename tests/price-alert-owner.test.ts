@@ -68,5 +68,5 @@ test("only the same-origin owner can see the public key, configure a device or r
   assert.equal(queue.mock.callCount(), 4);
   assert.deepEqual(await (await post("unsubscribe")).json(), { ok: true, subscribed: false });
   assert.deepEqual(await (await post("status")).json(), { ok: true, subscribed: false });
-  assert.equal(queue.mock.callCount(), 4);
+  assert.equal(queue.mock.callCount(), 5);
 });

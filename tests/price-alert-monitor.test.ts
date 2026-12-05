@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { archiveDatabase, closeArchive, saveQuote } from "../lib/archive";
-import { createDrawing, deleteDrawing } from "../lib/chart-mcp/drawings";
+import { createDrawing, deleteDrawing, drawingNamespace } from "../lib/chart-mcp/drawings";
 import type { ChartDrawing, DrawingType } from "../lib/chart-mcp/model";
-import { scanPriceAlerts } from "../lib/price-alerts/monitor";
-import { parseSubscription, registerDevice } from "../lib/price-alerts/store";
+import { loadAlertRoster, scanPriceAlerts } from "../lib/price-alerts/monitor";
+import { listAlertDevices, parseSubscription, registerDevice } from "../lib/price-alerts/store";
 
 const minute = 60_000;
 const hour = Date.parse("2026-01-08T12:00:00Z");
@@ -27,6 +27,7 @@ async function setup(t: TestContext) {
     process.env = env;
     await rm(dir, { recursive: true, force: true });
   });
+  await listAlertDevices();
   return async function draw(type: DrawingType, extra: Record<string, unknown>, createdMs = hour) {
     const drawing = await createDrawing(type, { symbol: "NAS100", timeframe: "H4", time: hour / 1000,
       start_time: hour / 1000, style: "solid", label: "уровень", ...extra }, market);
@@ -203,4 +204,74 @@ test("registered device reads its saved drawing and bounded raw BID price endpoi
   const empty = await scanPriceAlerts();
   assert.equal(empty.levels, 0);
   assert.equal(urls.length, 2);
+});
+
+async function addDevice(path: string) {
+  await registerDevice(parseSubscription({ endpoint: "https://web.push.apple.com/" + path, keys: {
+    p256dh: createECDH("prime256v1").generateKeys().toString("base64url"), auth: randomBytes(16).toString("base64url") } }));
+}
+
+test("serialized roster checks fresh bars while the entire archive is offline; idle minute makes no dispatch", async t => {
+  const draw = await setup(t);
+  let clock = hour;
+  t.mock.method(Date, "now", () => clock);
+  await addDevice("private-endpoint");
+  await draw("point", { kind: "A", price: 100 });
+  const encoded = JSON.stringify(await loadAlertRoster());
+  assert.doesNotMatch(encoded, /private-endpoint|p256dh|push\.apple\.com/);
+  await closeArchive();
+  delete process.env.ARCHIVE_SQLITE_PATH;
+  clock = now;
+  let reads = 0;
+  const result = await scanPriceAlerts({ roster: JSON.parse(encoded), useArchivedTicks: false,
+    prices: async () => { reads++; return { prices: [bar(hour + 4 * minute, 90, 95)] }; } });
+  assert.equal(reads, 1);
+  assert.equal(result.matched, 0);
+  assert.equal(result.dispatchErrors, 0);
+  assert.equal(result.coverage[0].completeMinutes, 1);
+  assert.equal(result.coverage[0].tickSource, "not_checked");
+});
+
+test("refreshed roster skips accepted and committed device roles, keeps retryable roles, and retires fully spent symbols", async t => {
+  const draw = await setup(t);
+  let clock = hour;
+  t.mock.method(Date, "now", () => clock);
+  await addDevice("first");
+  const [first] = await listAlertDevices();
+  await addDevice("second");
+  const second = (await listAlertDevices()).find(d => d.id !== first.id)!;
+  const plan = await draw("trade_plan", { entry: 100, stop: 95, target: 105, thesis: "plan" });
+  const point = await draw("point", { symbol: "JP225", kind: "A", price: 100 });
+  const db = await archiveDatabase();
+  const save = (device: string, id: string, role: string, state: number, leaseUntil = hour) =>
+    db.query(`INSERT INTO capital_price_alert_deliveries(namespace, device_id, drawing_id, role, lease_token, lease_until, delivered)
+      VALUES ($1,$2,$3,$4,$5,$6,$7)`, [drawingNamespace(), device, id, role, "lease", leaseUntil, state]);
+  for (const { id } of [first, second]) {
+    await save(id, point, "A", 1);
+    await save(id, plan, "C", 2);
+  }
+  await save(first.id, plan, "A", 1);
+  await save(first.id, plan, "B", 2, now + minute); // In flight, may still get an explicit retryable rejection.
+  await save(second.id, plan, "B", 0);
+  clock = now;
+  const roster = await loadAlertRoster();
+  assert.equal(roster.devices.length, 2);
+  assert.deepEqual(roster.levels.map(l => [l.role, l.deviceIds.slice().sort()]).sort(),
+    [["A", [second.id]], ["B", [first.id, second.id].sort()]]);
+  const deliveries: Delivery[] = [];
+  const requests: string[] = [];
+  await scanPriceAlerts({ roster, useArchivedTicks: false, prices: async epic => {
+    requests.push(epic); return { prices: [bar(hour + 4 * minute, 95, 105)] };
+  }, dispatch: async (...args) => { deliveries.push(args); } });
+  assert.deepEqual(requests, ["US100"]);
+  assert.deepEqual(deliveries.map(([id,,role]) => [id,role]).sort(), [[second.id,"A"],[second.id,"B"],[first.id,"B"]].sort());
+  await save(second.id, plan, "A", 2);
+  clock += minute;
+  await db.query("UPDATE capital_price_alert_deliveries SET delivered = 1 WHERE delivered = 0");
+  const spent = await loadAlertRoster();
+  assert.deepEqual(spent.levels, []);
+  const result = await scanPriceAlerts({ roster: spent, useArchivedTicks: false,
+    prices: async epic => { requests.push(epic); return { prices: [] }; } });
+  assert.equal(result.levels, 0);
+  assert.deepEqual(requests, ["US100"]);
 });

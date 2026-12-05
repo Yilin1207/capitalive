@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { ACTIVE_RESEARCH_SYMBOLS } from "../active-research-markets";
 import { archiveDatabase } from "../archive";
@@ -182,12 +182,19 @@ export async function drawingsDatabase() {
   return db;
 }
 
+async function refreshPriceAlerts() {
+  if (process.env.VERCEL_ENV !== "production" || !process.env.VERCEL_DEPLOYMENT_ID) return;
+  // The drawing is already committed. The private watchdog also reconciles after a queue outage.
+  try { await (await import("../price-alerts/schedule")).ensureAlertMonitor(); }
+  catch { console.warn({event:"price_alert_drawing_refresh_delayed"}); }
+}
 export function createDrawing<T extends DrawingType>(type: T, args: Record<string, unknown>, market?: Market): Promise<ModeledType<T>>;
 export async function createDrawing(type: DrawingType, args: Record<string, unknown>, market?: Market): Promise<ChartDrawing> {
   const drawing = await normalizeDrawing(type, args, market ?? await import("./market"));
   const db = await drawingsDatabase();
   await db.query(`INSERT INTO capital_claude_drawings (namespace, id, symbol, timeframe, created_ms, payload)
     VALUES ($1,$2,$3,$4,$5,$6)`, [drawingNamespace(), drawing.id, drawing.symbol, drawing.timeframe, Date.now(), JSON.stringify(drawing)]);
+  await refreshPriceAlerts();
   return drawing;
 }
 
@@ -217,6 +224,7 @@ export async function deleteDrawing(id: string, symbol?: string): Promise<ChartD
   const db = await drawingsDatabase();
   const rows = await db.query(`DELETE FROM capital_claude_drawings WHERE namespace = $1 AND id = $2
     ${symbol === undefined ? "" : "AND symbol = $3"} RETURNING payload`, symbol === undefined ? [drawingNamespace(), id] : [drawingNamespace(), id, symbol]);
+  if (rows.length) await refreshPriceAlerts();
   return rows.length ? readDrawing(rows[0].payload) : null;
 }
 
@@ -227,5 +235,6 @@ export async function clearDrawings(symbol: string, timeframe?: string): Promise
   const rows = await db.query(`DELETE FROM capital_claude_drawings WHERE namespace = $1 AND symbol = $2
     ${timeframe === undefined ? "" : "AND timeframe = $3"} RETURNING id AS payload`,
     timeframe === undefined ? [drawingNamespace(), symbol] : [drawingNamespace(), symbol, timeframe]);
+  if (rows.length) await refreshPriceAlerts();
   return rows.map(row => row.payload);
 }
