@@ -1,0 +1,79 @@
+import 'server-only';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import { ACTIVE_RESEARCH_SYMBOLS } from '../active-research-markets';
+import { TIMEFRAMES } from '../candle-data';
+import { getCandles, getElements, MarketDataError } from './market';
+import { createDrawing, listDrawings, clearDrawings, deleteDrawing } from './drawings';
+import { DrawingInputError, LEVEL_STYLES, POINT_KINDS, ZONE_KINDS } from './model';
+
+const scope = { symbol: z.enum(ACTIVE_RESEARCH_SYMBOLS), timeframe: z.enum(TIMEFRAMES) };
+const time = z.number().int().nonnegative().max(253402300799).describe('UTC Unix seconds, e.g. an opening time from get_candles. Times within a candle snap to its opening.');
+const span = { start_time: time, end_time: time.optional().describe('Optional last candle, otherwise extend right on the chart.') };
+const price = z.number().finite().positive();
+const label = z.string().trim().min(1).max(160);
+const read = { readOnlyHint:true, openWorldHint:false };
+const write = { readOnlyHint:false, destructiveHint:false, idempotentHint:false, openWorldHint:false };
+const remove = { ...write, destructiveHint:true, idempotentHint:true };
+
+async function result(action: () => Promise<unknown>): Promise<CallToolResult> {
+  try {
+    return {content:[{type:'text', text:JSON.stringify(await action())}]};
+  } catch (error) {
+    const message = error instanceof MarketDataError ? `${error.code}: ${error.message}`
+      : error instanceof DrawingInputError ? error.message : 'The data source or drawing store is unavailable. Please retry.';
+    return {isError:true, content:[{type:'text', text:message}]};
+  }
+}
+
+export function chartMcpServer() {
+  const server = new McpServer({name:'capitalive-chart', version:'1.0.0'}, {
+    instructions:'Read chart candles and existing Capitalive PA facts. Drawings are public annotations on the Claude layer. Use list_drawings before deleting. Trade plans only draw on the chart.',
+  });
+  server.registerTool('get_candles',{
+    description:'Read Capital.com Bid OHLC on the public chart grid, in chronological order. Candle times are UTC Unix seconds. Check is_closed and data warnings. With to, return bars up to and including that opening time.',
+    inputSchema:{...scope,limit:z.number().int().min(1).max(1000).default(200),to:time.optional()}, annotations:read,
+  },a=>result(()=>getCandles(a.symbol,a.timeframe,a.limit,a.to)));
+  server.registerTool('get_elements',{
+    description:'Read existing PA results: SNR, FVG, RB, fractals and dealing ranges. Inspect native lifecycle, swept liquidity and range provenance. Follow next_offset until null to read every element.',
+    inputSchema:{...scope,offset:z.number().int().nonnegative().default(0),limit:z.number().int().min(1).max(100).default(40)},annotations:read,
+  },a=>result(async()=>{
+    const {elements,...context} = await getElements(a.symbol,a.timeframe);
+    const next = a.offset + a.limit;
+    return {...context,total:elements.length,offset:a.offset,next_offset:next < elements.length ? next : null,elements:elements.slice(a.offset,next)};
+  }));
+  server.registerTool('list_drawings',{
+    description:'List the saved Claude annotations for one symbol and timeframe, including drawing IDs and normalized candle anchors.',
+    inputSchema:scope,annotations:read,
+  },a=>result(async()=>({...a,layer:'claude',drawings:await listDrawings(a.symbol,a.timeframe)})));
+  server.registerTool('draw_level',{
+    description:'Draw a labeled horizontal level on the Claude layer from start_time through optional end_time. The saved drawing includes its ID, price, style and actual candle opening times.',
+    inputSchema:{...scope,...span,price,label,color:z.string().max(32).optional(),style:z.enum(LEVEL_STYLES).default('solid')},annotations:write,
+  },a=>result(()=>createDrawing('level',a)));
+  server.registerTool('draw_zone',{
+    description:'Draw a labeled price zone between top and bottom for the specified candles. Choose SNR, FVG, RB or custom. This is a Claude annotation, separate from engine-detected elements.',
+    inputSchema:{...scope,...span,top:price,bottom:price,kind:z.enum(ZONE_KINDS),label},annotations:write,
+  },a=>result(()=>createDrawing('zone',a)));
+  server.registerTool('draw_dr',{
+    description:'Draw a dealing range with high, low and its 0.5 equilibrium line. Returns the drawing ID and computed equilibrium. This only annotates the current chart.',
+    inputSchema:{...scope,...span,high:price,low:price,label},annotations:write,
+  },a=>result(()=>createDrawing('dr',a)));
+  server.registerTool('mark_point',{
+    description:'Mark a price on one candle as fractal_high, fractal_low, A, B, C or note, with a visible label. Returns its saved ID, price and actual candle time.',
+    inputSchema:{...scope,time,price,kind:z.enum(POINT_KINDS),label},annotations:write,
+  },a=>result(()=>createDrawing('point',a)));
+  server.registerTool('draw_trade_plan',{
+    description:'Annotate entry, stop and target with risk and reward zones, computed reward-to-risk ratio and a public thesis. The stop and target must be on opposite sides of entry. This tool cannot place an order.',
+    inputSchema:{...scope,time,entry:price,stop:price,target:price,thesis:z.string().trim().min(1).max(2000)},annotations:write,
+  },a=>result(()=>createDrawing('trade_plan',a)));
+  server.registerTool('delete_drawing',{
+    description:'Delete one saved Claude drawing by its UUID from list_drawings. Returns the deleted drawing or an indication that it was already absent.',
+    inputSchema:{id:z.uuid()},annotations:remove,
+  },a=>result(async()=>({id:a.id,deleted:await deleteDrawing(a.id)})));
+  server.registerTool('clear_drawings',{
+    description:'Remove every Claude drawing for exactly one symbol and timeframe, returning the removed IDs. Only use when the user asks to clear that chart.',
+    inputSchema:scope,annotations:remove,
+  },a=>result(async()=>({...a,layer:'claude',deleted_ids:await clearDrawings(a.symbol,a.timeframe)})));
+  return server;
+}

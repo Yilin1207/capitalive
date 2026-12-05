@@ -8,6 +8,7 @@
     "knowledge:replay": "node --conditions=react-server --import tsx scripts/verify-edge-replay.ts",
     "knowledge:risk": "node --import tsx scripts/assess-edge-risk.ts",
     "test:ui": "playwright test",
+    "test:mcp": "node scripts/verify-chart-mcp.mjs",
     "test:analysis-public": "node --conditions=react-server --import tsx scripts/verify-analysis-public.ts",
     "worker": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/quote-worker.ts",
     "archive:init": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/archive-init.ts",
@@ -22,6 +23,7 @@
     "knowledge:replay:v4": "node --conditions=react-server --import tsx scripts/verify-pa-v4.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@resvg/resvg-js": "2.6.2",
     "lightweight-charts": "^5.2.1",
     "next": "16.4.5",
@@ -30,7 +32,8 @@
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
     "sharp": "0.35.5",
-    "ws": "^8.21.3"
+    "ws": "^8.21.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

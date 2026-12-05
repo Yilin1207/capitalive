@@ -43,6 +43,7 @@ async function db() {
   if (!database) database = connect().catch(error => { database = undefined; throw error; });
   return database;
 }
+export { db as archiveDatabase };
 export async function closeArchive() { const current = database; database = undefined; if (current) await (await current).close(); }
 export async function ensureArchive() { await db(); }
 

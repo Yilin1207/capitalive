@@ -1,5 +1,7 @@
 # Capitalive V6 - PA Only Engine
 
+[Claude chart connector and drawing tools](README_MCP.md)
+
 Technical evidence for EURUSD, NAS100, EU50, JP225, UK100 and GER40, MN1/W1/D1/H4, Bid/Ask.
 Capitalive detects closed-candle PA and lifecycle. ChatGPT interprets it; the user decides.
 No automatic Narrative, A/B/C, entry/stop/target selection, R:R, scoring or trading.
