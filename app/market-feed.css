@@ -51,9 +51,16 @@ footer { color: #73879f; font-size: 11px; line-height: 1.8; }
 .claude-dialog::backdrop { background: #050911b8; }
 .claude-dialog h2 { margin: 0; font-size: 20px; }
 .claude-dialog p { font-size: 14px; line-height: 1.5; }
-.claude-dialog input { width: 100%; padding: 10px; border: 1px solid #526580; border-radius: 5px; background: #0d1624; color: #e7edf6; font: inherit; }
+.claude-dialog input[type=password] { width: 100%; padding: 10px; border: 1px solid #526580; border-radius: 5px; background: #0d1624; color: #e7edf6; font: inherit; }
 .claude-dialog input:focus-visible { outline: 2px solid #58d9b6; }
 .claude-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .claude-dialog [role="alert"] { color: #ffadb3; }
 .claude-dialog button[type="submit"] { background: #793944; border-color: #a65361; }
 .claude-dialog button:disabled { opacity: .6; }
+.claude-dialog fieldset { margin: 14px 0; padding: 12px 14px 0; border: 1px solid #435770; border-radius: 6px; }
+.claude-dialog fieldset label { flex-direction: row; align-items: center; padding: 6px 0; color: #e7edf6; }
+.claude-dialog fieldset input { accent-color: #58d9b6; }
+.claude-dialog fieldset p, .chart-source { color: #a8b8cd; font-size: 12px; }
+.drawing-delete-one { font-size: 19px; line-height: 16px; color: #ffa8b0; }
+.claude-list button { text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
+.chart-canvas:focus-visible { outline: 1px solid #58d9b6; outline-offset: -1px; }

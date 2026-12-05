@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { closeArchive } from "../lib/archive";
+import { archiveDatabase, closeArchive } from "../lib/archive";
 import { createDrawing, clearDrawings, deleteDrawing, listDrawings } from "../lib/chart-mcp/drawings";
 import { DrawingInputError } from "../lib/chart-mcp/model";
 
@@ -29,9 +29,12 @@ test("Claude drawings round-trip through SQLite, snap to candles, and respect ma
     assert.deepEqual([level.role, level.direction, level.color], ["A", "short", "#ffa000"]);
     assert.equal(level.type, "level");
     assert.equal(level.layer, "claude");
+    assert.equal(level.anchor_timeframe, "H1");
     assert.equal(level.label, "Test");
     assert.equal(level.start_time, open);
     assert.equal(level.end_time, open + 7200);
+    assert.equal(level.anchor_time, open + 10);
+    assert.equal(level.anchor_end_time, open + 7200);
     const dr = await createDrawing("dr", { ...range, high: 110, low: 98, color: "VIOLET" }, market);
     assert.equal(dr.color, "violet");
     assert.equal(dr.eq, 104);
@@ -44,11 +47,32 @@ test("Claude drawings round-trip through SQLite, snap to candles, and respect ma
     assert.deepEqual(trade.colors, { entry: "#abc", target: "gold", stop: "gray" });
     const note = await createDrawing("note", { ...scope, time: open + 12, price: 100, text: " First\r\nSecond ", color: "GOLD" }, market);
     assert.deepEqual([note.time, note.text, note.color], [open, "First\nSecond", "gold"]);
+    assert.equal(note.anchor_time, open + 12);
     assert.equal(trade.rr, 2);
     assert.equal(trade.direction, "short");
+    const late = open + 17 * 3600 + 5 * 60;
+    const restricted = await createDrawing("note", { ...scope, timeframe: "D1", visible_on: ["D1", "H4"],
+      time: late, price: 100, text: "Visible on two timeframes" }, {...market, getCandleOpen:async()=>open});
+    assert.equal(restricted.anchor_time,late);
+    assert.equal(restricted.time,open);
+    assert.deepEqual(restricted.visible_on, ["D1", "H4"]);
+    // Simulate an actual drawing payload written by the preceding release.
+    const legacy = {...level};
+    delete legacy.anchor_timeframe;
+    delete legacy.anchor_time;
+    delete legacy.anchor_end_time;
+    await (await archiveDatabase()).query("UPDATE capital_claude_drawings SET payload=$1 WHERE id=$2", [JSON.stringify(legacy),level.id]);
     await closeArchive();
     const saved = await listDrawings(scope.symbol, scope.timeframe);
-    assert.deepEqual(new Map(saved.map(d => [d.id, d])), new Map([level, dr, zone, point, trade, note].map(d => [d.id, d])));
+    assert.equal((await listDrawings("NAS100")).length, 7);
+    assert.equal((await listDrawings("NAS100","H4")).length, 7);
+    assert.equal((await listDrawings("NAS100","W1")).length, 6);
+    const row = (await (await archiveDatabase()).query("SELECT payload FROM capital_claude_drawings WHERE id=$1", [level.id]))[0];
+    const migrated = { ...level, anchor_time:level.start_time, anchor_end_time:level.end_time };
+    assert.deepEqual(JSON.parse(row.payload), migrated);
+    assert.deepEqual(await clearDrawings("NAS100","D1"), [restricted.id]);
+    await closeArchive();
+    assert.deepEqual(new Map(saved.map(d => [d.id, d])), new Map([migrated, dr, zone, point, trade, note].map(d => [d.id, d])));
     assert.deepEqual(await listDrawings("EU50", "H1"), []);
     assert.deepEqual(await clearDrawings("NAS100", "H4"), []);
     process.env.VERCEL_ENV = "preview";
@@ -82,6 +106,8 @@ test("Claude drawings round-trip through SQLite, snap to candles, and respect ma
       ["note", { ...scope, time: open, price: 100, text: "x".repeat(2001) }],
       ["note", { ...scope, time: open, price: 100, text: " " }],
       ["note", { ...scope, time: open, price: 100, text: "hello", color: "currentColor" }],
+      ["note", { ...scope, time: open, price: 100, text: "hello", visible_on: [] }],
+      ["note", { ...scope, time: open, price: 100, text: "hello", visible_on: ["D1", "X"] }],
       ["trade_plan", { ...scope, time: open, entry: 100, stop: 98, target: 104, thesis: "Test", colors: { entry: "url(#evil)" } }],
       ["trade_plan", { ...scope, time: open, entry: 100, stop: 98, target: 104, thesis: "Test", colors: { reward: "#fff" } }],
       ["trade_plan", { ...scope, time: open, entry: 100, stop: 98, target: 99, thesis: "Bad geometry" }],
