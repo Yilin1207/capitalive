@@ -16,9 +16,9 @@ const url=(query:string)=>new Request('https://local/api/desk-report?'+query);
 const forbiddenKeys=new Set(['narrative','narrative_method','candidate_narrative','confirmed_narrative','scenario','entry','entry_stop','rr','verdict','target_selection','probability']);
 function noForecast(value:unknown){if(Array.isArray(value))value.forEach(noForecast);else if(value&&typeof value==='object')for(const[k,v]of Object.entries(value)){assert.ok(!forbiddenKeys.has(k),k);noForecast(v);}}
 
-test('V6 HTTP all three symbols and Bid/Ask return bounded evidence contracts without automatic forecasts',async t=>{
+test('V6 HTTP all six symbols and Bid/Ask return bounded evidence contracts without automatic forecasts',async t=>{
  const first=fixture();t.mock.timers.enable({apis:['Date'],now:Date.parse(first.asOf)});
- for(const symbol of ['EURUSD','NAS100','EU50'])for(const side of ['bid','ask']){
+ for(const symbol of ['EURUSD','NAS100','EU50','JP225','UK100','GER40'])for(const side of ['bid','ask']){
   const f=fixture(symbol),res=await paHttp(url(`symbol=${symbol}&side=${side}`),'report',f.deps),raw=await res.text(),r=JSON.parse(raw);
   assert.equal(res.status,200);assert.match(res.headers.get('content-type')! ,/application\/json/);assert.equal(res.headers.get('x-desk-contract'),'pa-engine-v6.1');assert.match(res.headers.get('cache-control')!,/no-store/);
   validatePaReport(r,symbol);assert.ok(Buffer.byteLength(raw)<=65536);assert.equal(r.mode,'PA_ONLY');assert.equal(r.quote.fresh,true);assert.equal(r.coverage.observations_available,true);assert.ok(r.evidence.length>0);noForecast(r);
@@ -63,7 +63,7 @@ test('V6 stale quote suppresses current evidence; explicit archive is labelled a
 
 test('V6 malformed filters, unpinned pagination and forecast inputs are rejected before upstream',async()=>{
  let called=0;const deps={getCandles:async()=>{called++;throw Error('must not fetch');},getAnalysisQuote:async()=>{called++;throw Error('must not fetch');}};
- for(const query of ['symbol=JP225','symbol=__proto__','side=mid','timeframe=M1','limit=0','limit=999','offset=-1','offset=1.5','min_price=-1','min_price=2&max_price=1','from=2026-02-30T00:00:00.000Z','from=not-a-time','snapshot_sha256=bad','anchor_id=anything','target_id=anything','offset=1','kind=NOT_A_PA','lifecycle=NOT_A_LIFECYCLE','view=unknown']){
+ for(const query of ['symbol=BRENT','symbol=__proto__','side=mid','timeframe=M1','limit=0','limit=999','offset=-1','offset=1.5','min_price=-1','min_price=2&max_price=1','from=2026-02-30T00:00:00.000Z','from=not-a-time','snapshot_sha256=bad','anchor_id=anything','target_id=anything','offset=1','kind=NOT_A_PA','lifecycle=NOT_A_LIFECYCLE','view=unknown']){
   const res=await paHttp(url(query),'evidence',deps as never);assert.equal(res.status,400,query);
  }
  assert.equal(called,0);assert.equal((await paHttp(url('refresh=1'),'report',deps as never)).status,405);

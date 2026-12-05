@@ -71,14 +71,6 @@ export async function publishReports(token:string,reports:Record<string,unknown>
     timestamp_semantics:'published_at_is_commit_preparation_time; verify_ref_and_commit_readback',reports:rows,privacy:'PRIVATE_REPOSITORY_ONLY',no_raw_ohlc:true,trading_enabled:false};
   tree.push({path:'reports/latest/manifest.json',mode:'100644',type:'blob',content:JSON.stringify(manifest,null,2)+'\n'});
   const ref=await api(`/git/ref/heads/${branch}`),parent=await api(`/git/commits/${ref.object.sha}`);
-  const currentTree=await api(`/git/trees/${parent.tree.sha}?recursive=1`);
-  if(currentTree.truncated||!Array.isArray(currentTree.tree))throw Error('INVALID_PUBLICATION');
-  const oldJp225=currentTree.tree?.find((entry:{path:string;type:string;sha:string})=>entry.path==='reports/latest/JP225.json'&&entry.type==='blob');
-  if(oldJp225){
-    // Preserve the exact old blob outside latest before removing its active path.
-    tree.push({path:`reports/archive/JP225/${oldJp225.sha}.json`,mode:'100644',type:'blob',sha:oldJp225.sha});
-    tree.push({path:'reports/latest/JP225.json',mode:'100644',type:'blob',sha:null});
-  }
   const newTree=await api('/git/trees','POST',{base_tree:parent.tree.sha,tree});
   const commit=await api('/git/commits','POST',{message:'Refresh compact research reports',tree:newTree.sha,parents:[ref.object.sha],author:{name:'Capitalive Research Bridge',email:'41898282+github-actions[bot]@users.noreply.github.com'}});
   // Recheck immediately before the atomic ref update. Never force through a concurrent change.
@@ -87,7 +79,7 @@ export async function publishReports(token:string,reports:Record<string,unknown>
   return {commit:commit.sha,manifest};
 }
 
-/** Read all four files pinned to the published commit, never mix latest refs. */
+/** Read the manifest and all reports pinned to the published commit, never mix latest refs. */
 export async function verifyPublication(token:string,commit:string,fetcher:typeof fetch=fetch,clock=()=>Date.now()){
   if(!/^[a-f0-9]{40}$/.test(commit))throw Error('INVALID_PUBLICATION');
   async function file(path:string){

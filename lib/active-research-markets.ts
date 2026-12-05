@@ -1,2 +1,1 @@
-/** Current Research Desk universe; archived JP225 evidence remains readable. */
-export const ACTIVE_RESEARCH_SYMBOLS = ['EURUSD', 'NAS100', 'EU50'] as const;
+export const ACTIVE_RESEARCH_SYMBOLS = ['EURUSD', 'NAS100', 'EU50', 'JP225', 'UK100', 'GER40'] as const;

@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
-export const SYMBOLS=['NAS100','EU50','EURUSD'];
+export const SYMBOLS=['NAS100','EU50','EURUSD','JP225','UK100','GER40'];
 export const PER_ASSET_MAX_BYTES=200_000;
 const FORBIDDEN=new Set(['narrative','scenario','scenarios','entry','entrystop','stoploss','takeprofit','rr','verdict','targetselection','qualityscore','probability','direction','bias','score','account','accountid','balance','equity','password','apikey','token','secret']);
 const SECRET_PATTERNS=[/github_pat_/i,/\bghp_[A-Za-z0-9]/,/\bgho_[A-Za-z0-9]/,/Bearer\s+[A-Za-z0-9._-]+/i,/X-CAP-API-KEY/i,/CAPITAL_API_(KEY|PASSWORD)/i];
@@ -21,7 +21,7 @@ export function checkBatch(batch,raw=JSON.stringify(batch)){
   for(const [k,x] of Object.entries(v)){
    // A confirmed two-candle RB's polarity is an observed property of its formation.
    const rbPolarity=k==='direction'&&['bullish','bearish'].includes(x)&&['FVG','FRACTAL'].includes(v.rb_type)&&
-    /^\$\.briefs\.(?:NAS100|EU50|EURUSD)\.thesis_inputs\.opposite_side\.(?:W1|D1)\.new_rb\.items\[\d+\]$/.test(path);
+    /^\$\.briefs\.(?:NAS100|EU50|EURUSD|JP225|UK100|GER40)\.thesis_inputs\.opposite_side\.(?:W1|D1)\.new_rb\.items\[\d+\]$/.test(path);
    if(FORBIDDEN.has(norm(k))&&!rbPolarity)throw Error('FORBIDDEN_KEY '+path+'.'+k);
    walk(x,path+'.'+k);
   }

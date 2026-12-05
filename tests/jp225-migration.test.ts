@@ -4,10 +4,10 @@ import {buildIntelligence} from '../lib/knowledge/intelligence';import {buildDes
 import {closedFrame} from '../lib/knowledge/data';import {detectFractals,detectFvg} from '../lib/knowledge/detectors';import {regularSession,calendarDiagnostics} from '../lib/research/calendars';
 import {jp225Synthetic} from './fixtures/jp225-synthetic';
 import {marketAudit} from '../lib/market-audit';import type {Timeframe} from '../lib/candle-data';
-test('EU50 active trio and verified mapping; JP225 remains readable in general analysis',async()=>{
- assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS,['EURUSD','NAS100','EU50']);assert.equal(VERIFIED_MARKETS.EU50.epic,'EU50');assert.equal(analysisParams(new URLSearchParams({symbol:'JP225'})).symbol,'JP225');
+test('six active research markets use verified Capital.com epics',async()=>{
+ assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS,['EURUSD','NAS100','EU50','JP225','UK100','GER40']);assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS.map(s=>VERIFIED_MARKETS[s].epic),['EURUSD','US100','EU50','J225','UK100','DE40']);assert.equal(analysisParams(new URLSearchParams({symbol:'JP225'})).symbol,'JP225');
  assert.equal(analysisParams(new URLSearchParams({symbol:'EU50'})).symbol,'EU50');
- let calls=0;const r=await deskReportHttp(new Request('https://local/api/desk-report?symbol=JP225'),{getCandles:async()=>{calls++;throw Error('must not fetch');},getAnalysisQuote:async()=>{throw Error('must not fetch');}} as never);assert.equal(r.status,400);assert.equal(calls,0);
+ let calls=0;const r=await deskReportHttp(new Request('https://local/api/desk-report?symbol=BRENT'),{getCandles:async()=>{calls++;throw Error('must not fetch');},getAnalysisQuote:async()=>{throw Error('must not fetch');}} as never);assert.equal(r.status,400);assert.equal(calls,0);
 });
 for(const side of ['bid','ask'] as const)test(`JP225 synthetic ${side}: four-frame V4 pipeline and compact contract without future evidence`,()=>{
  const {data,quote,asOf}=jp225Synthetic(),r=buildIntelligence(data,side,quote),report=buildDeskReport(r,data,quote,asOf);
@@ -19,8 +19,13 @@ for(const side of ['bid','ask'] as const)test(`JP225 synthetic ${side}: four-fra
  }
  const invalid=structuredClone(report);const e=Object.values(invalid.evidence)[0] as {id:string};e.id=e.id.replace('JP225:','EU50:');assert.throws(()=>validateReport(invalid,'JP225'),/INVALID_EVIDENCE_ID/);
 });
-test('JP225 never inherits the EU50/US historical session calendar',()=>{
- assert.equal(regularSession('JP225',Date.parse('2026-11-15T23:00:00Z')),'UNKNOWN');const c=calendarDiagnostics(jp225Synthetic().data.H4);assert.equal(c.timezone,'UTC');assert.equal(c.holiday_calendar,'NOT_VERIFIED');
+test('extended index CFD sessions use the documented 2025 change and leave earlier gaps unknown',()=>{
+ for(const symbol of ['JP225','UK100','GER40']){
+  assert.equal(regularSession(symbol,Date.parse('2025-05-30T21:03:00Z')),'UNKNOWN');
+  assert.equal(regularSession(symbol,Date.parse('2026-12-02T22:03:00Z')),'SCHEDULED_CLOSED');
+  assert.equal(regularSession(symbol,Date.parse('2026-06-02T21:05:00Z')),'OPEN_OR_HOLIDAY');
+ }
+ assert.equal(regularSession('JP225',Date.parse('2026-11-15T23:00:00Z')),'OPEN_OR_HOLIDAY');const c=calendarDiagnostics(jp225Synthetic().data.H4);assert.equal(c.timezone,'America/New_York');assert.equal(c.holiday_calendar,'NOT_VERIFIED');
 });
 
 test('JP225 Market Audit retains 2.1 geometry and exposes V6 PA-only knowledge',async()=>{

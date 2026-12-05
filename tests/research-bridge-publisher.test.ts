@@ -5,7 +5,7 @@ import {collectReports,publishReports,verifyPublication,transportError,boundedJs
 import {MAX_REPORT_BYTES,CONTRACT_REVISION,validateReport,type BridgeDiagnostic} from '../lib/research-bridge/contract.ts';
 import {syntheticDeskReport,syntheticContextReport} from './fixtures/desk-report-synthetic.ts';
 const now=Date.parse('2026-11-15T14:00:00Z'),iso=new Date(now).toISOString();
-const reports=()=>Object.fromEntries(['EURUSD','NAS100','EU50'].map(s=>[s,transportError(s,iso)]));
+const reports=()=>Object.fromEntries(['EURUSD','NAS100','EU50','JP225','UK100','GER40'].map(s=>[s,transportError(s,iso)]));
 
 test('V5.1 portable publisher accepts context and rejects false trend or mismatched inspection snapshot',async()=>{
  const report=syntheticContextReport();validateReport(report);
@@ -49,7 +49,7 @@ test('V5 migration rejects old sources before publishing incompatible evidence',
 test('Publisher replaces inaccessible/HTML/oversize upstream results with independent sanitized ERROR reports',async()=>{
   const fetcher=async(url:unknown)=>String(url).includes('EURUSD')?new Response('private-password-html',{status:302,headers:{'content-type':'text/html'}}):String(url).includes('NAS100')?Response.json({padding:'x'.repeat(MAX_REPORT_BYTES)}):Response.json(transportError('EU50',iso,'UPSTREAM_UNAVAILABLE'),{status:503});
   const result=await collectReports('https://capitalive-abc-yilin1207s-projects.vercel.app','private-bypass-canary',fetcher as typeof fetch,()=>now);
-  assert.deepEqual(Object.keys(result),['EURUSD','NAS100','EU50']);assert.ok(Object.values(result).every(r=>r.status==='ERROR'));assert.ok(!JSON.stringify(result).includes('private-password'));
+  assert.deepEqual(Object.keys(result),['EURUSD','NAS100','EU50','JP225','UK100','GER40']);assert.ok(Object.values(result).every(r=>r.status==='ERROR'));assert.ok(!JSON.stringify(result).includes('private-password'));
   await assert.rejects(()=>collectReports('https://evil.test','secret',fetcher as typeof fetch),/CONFIGURATION/);
   await assert.rejects(()=>boundedJson(new Response('x'.repeat(MAX_REPORT_BYTES+1),{headers:{'content-type':'application/json'}})),/REPORT_TOO_LARGE/);
 });
@@ -86,14 +86,13 @@ test('Publisher refuses a public repository before uploading any report',async()
   let calls=0;const fetcher=async()=>{calls++;return Response.json({private:false,full_name:TARGET_REPOSITORY,default_branch:'main'});};
   await assert.rejects(()=>publishReports('token-canary',reports(),fetcher as typeof fetch,now),/PRIVATE_REPOSITORY_REQUIRED/);assert.equal(calls,1);
 });
-for(const archiveJp225 of [false,true])test(`Publisher commits exactly three active reports atomically; existing JP225=${archiveJp225}`,async()=>{
+test('Publisher commits all six active reports atomically',async()=>{
   const writes:{path:string;body:Record<string,unknown>}[]=[];
   const fetcher=async(url:unknown,init?:RequestInit)=>{
     const path=String(url).split(TARGET_REPOSITORY)[1];const body=init?.body?JSON.parse(String(init.body)):{};if(init?.method!=='GET')writes.push({path,body});
     if(path==='')return Response.json({private:true,full_name:TARGET_REPOSITORY,default_branch:'main',fork:false});
     if(path==='/git/ref/heads/main')return Response.json({object:{sha:'parent'}});
     if(path==='/git/commits/parent')return Response.json({tree:{sha:'base-tree'}});
-    if(path==='/git/trees/base-tree?recursive=1')return Response.json({tree:archiveJp225?[{path:'reports/latest/JP225.json',type:'blob',sha:'a'.repeat(40)}]:[]});
     if(path==='/git/trees')return Response.json({sha:'new-tree'});
     if(path==='/git/commits')return Response.json({sha:'new-commit'});
     if(path==='/git/refs/heads/main')return Response.json({object:{sha:'new-commit'}});
@@ -101,13 +100,12 @@ for(const archiveJp225 of [false,true])test(`Publisher commits exactly three act
   };
   const result=await publishReports('token-canary',reports(),fetcher as typeof fetch,now);
   assert.equal(result.commit,'new-commit');const tree=writes.find(w=>w.path==='/git/trees')!.body.tree as {path:string;content?:string;sha?:string|null}[];
-  assert.deepEqual(tree.filter(t=>t.content!==undefined).map(t=>t.path),['reports/latest/EURUSD.json','reports/latest/NAS100.json','reports/latest/EU50.json','reports/latest/manifest.json']);
-  assert.deepEqual(result.manifest.reports.map(r=>r.symbol),['EURUSD','NAS100','EU50']);
+  assert.deepEqual(tree.filter(t=>t.content!==undefined).map(t=>t.path),['reports/latest/EURUSD.json','reports/latest/NAS100.json','reports/latest/EU50.json','reports/latest/JP225.json','reports/latest/UK100.json','reports/latest/GER40.json','reports/latest/manifest.json']);
+  assert.deepEqual(result.manifest.reports.map(r=>r.symbol),['EURUSD','NAS100','EU50','JP225','UK100','GER40']);
   for(const row of result.manifest.reports){const content=tree.find(t=>t.path===row.path)!.content!;assert.equal(row.bytes,Buffer.byteLength(content));assert.equal(row.sha256,createHash('sha256').update(content).digest('hex'));}
-  if(archiveJp225){assert.equal(tree.find(t=>t.path==='reports/latest/JP225.json')!.sha,null);assert.equal(tree.find(t=>t.path===`reports/archive/JP225/${'a'.repeat(40)}.json`)!.sha,'a'.repeat(40));}
   assert.ok(!JSON.stringify(tree).includes('token-canary'));assert.deepEqual(writes.at(-1),{path:'/git/refs/heads/main',body:{sha:'new-commit',force:false}});
 });
-test('Publisher validates all three reports before the first content upload',async()=>{
+test('Publisher validates all reports before the first content upload',async()=>{
   const input=reports();Object.assign(input.NAS100,{accounts:['private-data']});const writes:string[]=[];
   const fetcher=async(url:unknown,init?:RequestInit)=>{if(init?.method!=='GET')writes.push(String(url));return Response.json({private:true,full_name:TARGET_REPOSITORY,default_branch:'main'});};
   await assert.rejects(()=>publishReports('token-canary',input,fetcher as typeof fetch,now),/contract/);assert.equal(writes.length,0);
@@ -115,13 +113,13 @@ test('Publisher validates all three reports before the first content upload',asy
 
 test('V5 readback pins all files to one commit, detects tampering and exposes expiry',async()=>{
  const commit='a'.repeat(40),files:Record<string,Buffer>={},rows=[];
- for(const symbol of ['EURUSD','NAS100','EU50']){
+ for(const symbol of ['EURUSD','NAS100','EU50','JP225','UK100','GER40']){
   const r={...syntheticDeskReport(symbol),published_at:iso},path=`reports/latest/${symbol}.json`,bytes=Buffer.from(JSON.stringify(r)+'\n');files[path]=bytes;
   rows.push({symbol,path,status:r.status,generated_at:r.generated_at,as_of:r.as_of,expires_at:r.expires_at,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});
  }
  files['reports/latest/manifest.json']=Buffer.from(JSON.stringify({schema_version:'desk-report-manifest-v2',contract_revision:CONTRACT_REVISION,published_at:iso,reports:rows}));
  const fetcher=async(url:unknown)=>{const u=new URL(String(url));assert.equal(u.searchParams.get('ref'),commit);const bytes=files[u.pathname.split('/contents/')[1]];return Response.json({encoding:'base64',content:bytes.toString('base64')});};
- const current=await verifyPublication('token-canary',commit,fetcher as typeof fetch,()=>now);assert.equal(current.reports.length,3);assert.ok(current.reports.every(r=>!r.expired_at_read));
+ const current=await verifyPublication('token-canary',commit,fetcher as typeof fetch,()=>now);assert.equal(current.reports.length,6);assert.ok(current.reports.every(r=>!r.expired_at_read));
  const old=await verifyPublication('token-canary',commit,fetcher as typeof fetch,()=>now+4*3600_000);assert.ok(old.reports.every(r=>r.expired_at_read&&r.read_status==='STALE'));
  files['reports/latest/NAS100.json']=Buffer.concat([files['reports/latest/NAS100.json'],Buffer.from(' ')]);
  await assert.rejects(()=>verifyPublication('token-canary',commit,fetcher as typeof fetch,()=>now),/INVALID_PUBLICATION/);

@@ -23,7 +23,7 @@ const followEvidence=(u:string,deps:ReturnType<typeof fixture>['deps'])=>paHttp(
 
 test('brief: compact per-TF view of the same snapshot, nearest levels by distance only, absolute links',async t=>{
  const first=fixture();t.mock.timers.enable({apis:['Date'],now:Date.parse(first.asOf)});
- for(const symbol of ['EURUSD','NAS100','EU50'])for(const side of ['bid','ask'] as const){
+ for(const symbol of ['EURUSD','NAS100','EU50','JP225','UK100','GER40'])for(const side of ['bid','ask'] as const){
   const f=fixture(symbol),res=await paHttp(req('/api/brief',`symbol=${symbol}&side=${side}`),'brief',f.deps),raw=await res.text(),b=JSON.parse(raw);
   assert.equal(res.status,200);assert.equal(b.schema_version,'pa-brief-v1');assert.equal(b.symbol,symbol);assert.equal(b.price_side,side);
   assert.equal(b.trading_enabled,false);assert.equal(b.quote.used_as_closed_evidence,false);assert.equal(b.observations_available,true);
@@ -100,10 +100,10 @@ test('errors explain what to fix; side is case-insensitive; UTC dates accept com
 });
 
 test('agent index and llms.txt list every market with absolute URLs and no trading fields',()=>{
- const index=agentIndex(ORIGIN);assert.deepEqual(Object.keys(index.markets),['EURUSD','NAS100','EU50']);assert.equal(index.trading_enabled,false);noForecast(index);
+ const index=agentIndex(ORIGIN);assert.deepEqual(Object.keys(index.markets),['EURUSD','NAS100','EU50','JP225','UK100','GER40']);assert.equal(index.trading_enabled,false);noForecast(index);
  for(const u of urls(index))assert.ok(u.startsWith(ORIGIN+'/'),u);
  const text=llmsText(ORIGIN);
- for(const s of ['EURUSD','NAS100','EU50'])assert.ok(text.includes(`${ORIGIN}/api/brief?symbol=${s}`),s);
+ for(const s of ['EURUSD','NAS100','EU50','JP225','UK100','GER40'])assert.ok(text.includes(`${ORIGIN}/api/brief?symbol=${s}`),s);
  assert.ok(!/\]\(\//.test(text)&&!/ \/api\//.test(text),'no relative links');
 });
 

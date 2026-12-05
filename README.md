@@ -1,6 +1,6 @@
 # Capitalive V6 - PA Only Engine
 
-Technical evidence for EURUSD, NAS100 and EU50, MN1/W1/D1/H4, Bid/Ask.
+Technical evidence for EURUSD, NAS100, EU50, JP225, UK100 and GER40, MN1/W1/D1/H4, Bid/Ask.
 Capitalive detects closed-candle PA and lifecycle. ChatGPT interprets it; the user decides.
 No automatic Narrative, A/B/C, entry/stop/target selection, R:R, scoring or trading.
 
@@ -9,7 +9,7 @@ Primary-source definitions and unresolved rules: [Notion audit](PA_ENGINE_V6_SOU
 Prior V5/V5.1 audits describe historical releases, not the active methodology.
 
 ## Market Context
-Open `/api/desk-report?symbol=NAS100&side=bid&view=market-context` for the separate public context view. EURUSD and EU50 support the same arguments. Each PA report links to it under `details.market_context`. Context is calculated on demand, separately from PA. The response gives broker CFD quotes, observed client positioning, rolling H4/D1 volatility, and source and freshness metadata. Sentiment history accumulates on requests in hourly cache buckets.
+Open `/api/desk-report?symbol=NAS100&side=bid&view=market-context` for the separate public context view. All six markets support the same arguments. Each PA report links to it under `details.market_context`. Context is calculated on demand, separately from PA. The response gives broker CFD quotes, observed client positioning, rolling H4/D1 volatility, and source and freshness metadata. Sentiment history accumulates on requests in hourly cache buckets.
 
 ## Public access and API
 
@@ -109,7 +109,7 @@ not solve intraday freshness.
 ## ChatGPT and recovery
 
 For current research, fetch the public `/api/desk-report?symbol=EURUSD&side=bid`
-URL (also NAS100 and EU50). No login, cookie or token is required. The endpoint
+URL (also NAS100, EU50, JP225, UK100 and GER40). No login, cookie or token is required. The endpoint
 re-evaluates freshness on every request; HTTP responses are `private, no-store`.
 Provider quote cache is 5 seconds and candle cache is 30 seconds. Check
 `quote.provider_timestamp`, `freshness.quote_status`, `expires_at`, last closed
@@ -118,7 +118,7 @@ fresh. Rate limits may return 429 with Retry-After; respect that delay.
 
 For stored publication, connect the private `Yilin1207/capitalive-research-bridge`
 repository. Read
-`reports/latest/manifest.json` and all three reports at the **same commit**.
+`reports/latest/manifest.json` and all listed reports at the **same commit**.
 Check byte sizes/SHA-256, expiry and provider times against the current clock.
 Stored `fresh:true` means fresh at generation, not at reading. Expiry requires
 refresh; it must never become a current-market claim.
@@ -150,7 +150,7 @@ Run `npm ci`, `npm test`, `npm run lint`, `npm run build`,
 
 The V2 compact publisher rejects old payloads. Coordinate its approved upgrade
 with `BRIDGE_BASE_URL` pointing at the verified immutable V6 deployment. Never relabel
-V1 archives. All four latest files publish in one non-forced commit; readback is
+V1 archives. The manifest and latest reports publish in one non-forced commit; readback is
 pinned to that commit.
 
 Old design/tests under `docs/archive` and `tests/historical-v4` are historical
