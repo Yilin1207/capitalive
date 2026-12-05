@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import SiteHeader from "./site-header";
+import "./market-feed.css";
 
 export const metadata: Metadata = {
-  title: "Capital.com Market Feed",
+  title: "Capitalive — графики и исследования",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="ru">
+      <body><SiteHeader />{children}</body>
     </html>
   );
 }
