@@ -35,6 +35,7 @@ async function pinkLine(page: Page) {
 }
 
 test("Claude annotations follow the candle pane and refresh independently for each instrument and timeframe", async ({ page }) => {
+  const noteText = "Заметка про реакцию цены и продолжение движения после закрытия свечи.";
   const level = { ...common, id: "l", type: "level", start_time: start, end_time: end, price: 30700, color: "#ff00ff", style: "dashed", label: "Pivot" };
   let drawings: Record<string, unknown>[] = [
     level,
@@ -42,7 +43,7 @@ test("Claude annotations follow the candle pane and refresh independently for ea
     { ...common, id: "d", type: "dr", start_time: start, end_time: end, high: 31080, low: 31000, eq: 31040, label: "Session" },
     { ...common, id: "m", type: "point", time: start, price: 31000, kind: "fractal_low", label: "Swing" },
     { ...common, id: "t", type: "trade_plan", time: end, entry: 31000, stop: 30900, target: 31200, rr: 2, direction: "long", thesis: "Hold the prior low." },
-    { ...common, id: "n", type: "note", time: start, price: 31000, text: "Заметка про реакцию цены и продолжение движения после закрытия свечи." },
+    { ...common, id: "n", type: "note", time: start, price: 31000, text: noteText },
   ];
   const requests: string[] = [];
   await page.addInitScript(() => {
@@ -78,7 +79,7 @@ test("Claude annotations follow the candle pane and refresh independently for ea
   const levelText = Object.keys(positions).find(text => text.includes("Pivot") && text.includes("30 700"))!;
   const {x, width} = positions[levelText];
   expect(x + width).toBeCloseTo((await pinkLine(page))!.max, -1);
-  const noteLines = Object.entries(positions).filter(([text]) => drawings[5].text?.toString().includes(text) && text.length > 5);
+  const noteLines = Object.entries(positions).filter(([text]) => noteText.includes(text) && text.length > 5);
   expect(noteLines.length).toBeGreaterThan(1);
   expect(noteLines.every(([,label]) => label.width < 220)).toBe(true);
   const [, marker] = Object.entries(positions).find(([text]) => text.includes("Swing"))!;
