@@ -70,3 +70,73 @@ test("a filled part of an FVG never projects across later candles", async () => 
   const filled = { ...partial, fill_status: "FILLED", remaining_bounds: null };
   assert.ok((await later(filled)).equals(await later({ ...filled, status: "invalidated" })), "no live band after full fill");
 });
+
+test("a level's priced label ends just inside the visible segment and sits above its thin stroke", () => {
+  const level = { ...span, type: "level", price: 101, style: "solid", color: "#ff00ff" } as const;
+  for (const [end_time, edge] of [[candles[10].time, 779.6], [undefined, 1100]] as const) {
+    const svg = render([], [{ ...level, end_time }]);
+    const stroke = svg.match(/<line [^>]*stroke="#ff00ff"[^>]*\/>/)?.[0] ?? "";
+    const title = svg.match(/<text [^>]*>[^<]*A&lt;&amp;B[^<]*<\/text>/)?.[0] ?? "";
+    const attr = (element: string, name: string) => Number(element.match(new RegExp(` ${name}="([^"]+)"`))?.[1]);
+    assert.match(title, /101/);
+    assert.match(title, /text-anchor="end"/);
+    assert.ok(attr(title, "x") <= edge && attr(title, "x") >= edge - 8);
+    assert.ok(attr(title, "y") < attr(stroke, "y1"));
+    assert.ok(attr(stroke, "stroke-width") <= 1);
+  }
+});
+
+test("translucent drawing fills preserve the candle body underneath", async () => {
+  const region = (svg: string, x: number) => sharp(chartPng(svg))
+    .extract({ left: x, top: 330, width: 4, height: 3 }).raw().toBuffer();
+  const plain = render();
+  const plan = drawings.find(d => d.type === "trade_plan")!;
+  for (const drawing of [drawings[1], drawings[2], { ...plan, time: candles[4].time }]) {
+    const svg = render([], [drawing]);
+    // The green candle at bar 4 occupies x=343..361. Its adjacent gap shows the fill.
+    assert.deepEqual(await region(svg, 354), await region(plain, 354), drawing.type);
+    assert.notDeepEqual(await region(svg, 370), await region(plain, 370), drawing.type);
+  }
+});
+
+test("trade entries change with direction while targets and stops have distinct priced labels", () => {
+  const plan = { ...base, type: "trade_plan", time: candles[7].time, entry: 105, stop: 97,
+    target: 115, rr: 1.25, direction: "long", thesis: "Hold on retest" } as const;
+  for (const direction of ["long", "short"] as const) {
+    const short = direction === "short";
+    const svg = render([], [{ ...plan, direction, target: short ? 97 : 115, stop: short ? 115 : 97 }]);
+    for (const [color, price] of [[short ? "#f28491" : "#65d7b3", 105], ["#e2bd75", short ? 97 : 115],
+      ["#a7b2c2", short ? 115 : 97]] as const) {
+      assert.match(svg, new RegExp(`<text [^>]*fill="${color}"[^>]*>[^<]*${price}[^<]*</text>`));
+    }
+    assert.match(svg, /Hold on retest/);
+    assert.match(svg, /1\.25/);
+  }
+});
+
+test("a note of wide letters remains inside its card", async () => {
+  const note = { ...base, type: "note", time: candles[3].time, price: 105, text: "W".repeat(64) } as const;
+  const svg = render([], [note]);
+  const card = svg.match(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" rx="[^"]+"/);
+  assert.ok(card);
+  const [, x, y, width, height] = card.map(Number);
+  assert.ok(width <= 220);
+  const beside = { left: Math.ceil(x + width + 1), top: Math.ceil(y), width: 75, height: Math.floor(height) };
+  const pixelsBeside = (svg: string) => sharp(chartPng(svg)).extract(beside).raw().toBuffer();
+  assert.deepEqual(await pixelsBeside(svg), await pixelsBeside(render()));
+});
+
+test("notes wrap text at the selected candle and suppress anchors outside the visible window", async () => {
+  const note = { ...base, type: "note", time: candles[6].time, price: 105,
+    text: "First <&> line\nWait for price to return to the level before the next bar closes" } as const;
+  const plain = await plot(render());
+  const svg = render([], [note]);
+  assert.match(svg, /First &lt;&amp;&gt; line<\/text>/);
+  assert.doesNotMatch(svg, /Wait for price to return to the level before the next bar closes/);
+  assert.match(svg, /closes<\/text>/);
+  assert.notDeepEqual(await plot(svg), plain);
+  assert.notDeepEqual(await plot(render([], [{ ...note, time: candles[11].time, price: 108 }])), await plot(svg));
+  for (const hidden of [{ ...note, time: start - 10 }, { ...note, price: 20000 }]) {
+    assert.deepEqual(await plot(render([], [hidden])), plain);
+  }
+});

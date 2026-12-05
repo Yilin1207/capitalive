@@ -5,6 +5,7 @@ import { INSTRUMENTS } from "../technical-analysis";
 import { listDrawings } from "./drawings";
 import { getCandles, getElements, MarketDataError, type ChartSymbol } from "./market";
 import type { ChartDrawing } from "./model";
+import { drawingColor, drawingTitle, formatDrawingPrice, tradePartStyle, wrapNoteLines } from "./style";
 
 type Candle = Awaited<ReturnType<typeof getCandles>>["candles"][number];
 type Element = Awaited<ReturnType<typeof getElements>>["elements"][number];
@@ -61,13 +62,39 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     const dy = highPivot ? -1 : 1;
     return `<path d="M${xx} ${y(price) + 2 * dy}l-4 ${6 * dy}h8Z" fill="${color}"/>`;
   }
-  function tag(xx: number, price: number, value: string, color: string) {
+  function tag(xx: number, price: number, value: string, color: string, alignRight = true, offsetY = -4) {
     if (!visible(price)) return "";
-    const short = Array.from(value.replace(/\s+/g, " "));
-    const label = short.length > 35 ? short.slice(0, 34).join("") + "…" : short.join("");
-    const alignRight = xx > (right + left) / 2;
     const tx = alignRight ? xx - 4 : xx + 4;
-    return `<g stroke="#101a29" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${text(tx, clamp(y(price) - 4, top + 13, bottom - 2), label, color, 11, alignRight ? "end" : "start")}</g>`;
+    return `<g stroke="#101a29" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${text(tx, clamp(y(price) + offsetY, top + 13, bottom - 2), value, color, 11, alignRight ? "end" : "start")}</g>`;
+  }
+  function noteBox(xx: number, yy: number, value: string, color: string) {
+    const maxWidth = 220, padding = 8, rowHeight = 16;
+    // Conservative advances for the bundled 12px Noto Sans, including wide Cyrillic capitals.
+    function measure(line: string) {
+      let width = 0;
+      for (const c of line) {
+        if (/[ il.':,!]/.test(c)) width += 4;
+        else if (/[a-vxyz0-9а-яё]/u.test(c) && !/[mжшщюы]/u.test(c)) width += 9;
+        else width += 15;
+      }
+      return width;
+    }
+    const lines = wrapNoteLines(value, maxWidth - 2 * padding, measure);
+    const maxRows = Math.floor((bottom - top - 2 * padding) / rowHeight);
+    if (lines.length > maxRows) {
+      lines.length = maxRows;
+      const tail = Array.from(lines[maxRows - 1]);
+      while (measure(tail.join("") + "…") > maxWidth - 2 * padding) tail.pop();
+      lines[maxRows - 1] = tail.join("") + "…";
+    }
+    const width = Math.min(maxWidth, 2 * padding + Math.max(...lines.map(measure)));
+    const height = lines.length * rowHeight + 2 * padding;
+    const x1 = xx + width + 8 <= right ? xx + 8 : xx - width - 8;
+    const y1 = clamp(yy - height / 2, top + 1, bottom - height - 1);
+    const edge = x1 > xx ? x1 : x1 + width;
+    return line(xx, yy, edge, yy, color) + `<circle cx="${xx}" cy="${yy}" r="2.5" fill="${color}"/>` +
+      `<rect x="${x1}" y="${y1}" width="${width}" height="${height}" rx="4" fill="#172235" stroke="${color}"/>` +
+      lines.map((value, i) => text(x1 + padding, y1 + padding + 12 + i * rowHeight, value, color)).join("");
   }
 
   const svg = [`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640">
@@ -112,52 +139,59 @@ export function snapshotSvg(symbol: ChartSymbol, timeframe: Timeframe, candles: 
     svg.push(band(x1, x2, bounds.lower, bounds.upper, color, fill, active ? "" : "2 4"));
     if (e.type === "DR" && e.equilibrium != null) svg.push(priceLine(x1, x2, e.equilibrium, color, "5 4"));
   }
+  const labels: string[] = [];
+  for (const d of drawings) {
+    if (d.type === "point" || d.type === "note" || d.type === "trade_plan") {
+      const xx = barX.get(d.time);
+      if (xx === undefined) continue;
+      if (d.type === "note") {
+        if (visible(d.price)) labels.push(noteBox(xx, y(d.price), d.text, drawingColor(d)));
+        continue;
+      }
+      if (d.type === "point") {
+        if (!visible(d.price)) continue;
+        const color = drawingColor(d);
+        if (d.kind === "fractal_high" || d.kind === "fractal_low") pivots.push(triangle(xx, d.price, d.kind === "fractal_high", color));
+        else pivots.push(`<circle cx="${xx}" cy="${y(d.price)}" r="3" fill="${color}"/>`);
+        labels.push(tag(xx, d.price, drawingTitle(d), color, xx > (right + left) / 2));
+      } else {
+        const length = clamp(step * 12, 70, 180);
+        const x1 = xx + length <= right ? xx : Math.max(left, xx - length);
+        const x2 = x1 === xx ? Math.min(right, xx + length) : xx;
+        for (const part of ["stop", "target", "entry"] as const) {
+          const { color, title } = tradePartStyle(d, part);
+          const price = d[part];
+          if (part !== "entry") svg.push(band(x1, x2, Math.min(price, d.entry), Math.max(price, d.entry), color, 0.16));
+          else svg.push(priceLine(x1, x2, price, color));
+          labels.push(tag(x2, price, title, color));
+        }
+        const thesis = Array.from(d.thesis.replace(/\s+/g, " "));
+        const summary = thesis.length > 52 ? thesis.slice(0, 51).join("") + "…" : thesis.join("");
+        labels.push(tag(x2, d.entry, `RR ${Number(d.rr.toFixed(2))} · ${summary}`, colors.text, true, 14));
+      }
+      continue;
+    }
+    if (d.start_time > last.time || (d.end_time !== undefined && d.end_time < first.time)) continue;
+    const x1 = timeX(d.start_time), x2 = d.end_time === undefined ? right : timeX(d.end_time);
+    const color = drawingColor(d);
+    if (d.type === "level") {
+      svg.push(priceLine(x1, x2, d.price, color, d.style === "dashed" ? "6 4" : ""));
+      labels.push(tag(x2, d.price, drawingTitle(d), color));
+    } else if (d.type === "zone") {
+      svg.push(band(x1, x2, d.bottom, d.top, color, 0.16));
+      labels.push(tag(x2, d.top, drawingTitle(d), color));
+    } else {
+      svg.push(band(x1, x2, d.low, d.high, color, 0.16), priceLine(x1, x2, d.eq, color, "6 4"));
+      labels.push(tag(x2, d.high, drawingTitle(d), color), tag(x2, d.eq, "EQ " + formatDrawingPrice(symbol, d.eq), color));
+    }
+  }
   candles.forEach((c, i) => {
     const color = !c.is_closed ? "#edbd64" : c.close >= c.open ? "#44d8b2" : "#ef8491";
     const w = clamp(step * 0.67, 0.7, 18);
     svg.push(line(x(i), y(c.high), x(i), y(c.low), color),
       `<rect x="${x(i) - w / 2}" y="${y(Math.max(c.open, c.close))}" width="${w}" height="${Math.max(1, Math.abs(y(c.close) - y(c.open)))}" fill="${color}"/>`);
   });
-  svg.push(...pivots);
-
-  const labels: string[] = [];
-  for (const d of drawings) {
-    if (d.type === "point" || d.type === "trade_plan") {
-      const xx = barX.get(d.time);
-      if (xx === undefined) continue;
-      if (d.type === "point") {
-        if (!visible(d.price)) continue;
-        if (d.kind === "fractal_high" || d.kind === "fractal_low") svg.push(triangle(xx, d.price, d.kind === "fractal_high", colors.claude));
-        else svg.push(`<circle cx="${xx}" cy="${y(d.price)}" r="4" fill="${colors.claude}"/>`);
-        labels.push(tag(xx, d.price, d.kind + " · " + d.label, colors.claude));
-      } else {
-        const length = clamp(step * 12, 70, 180);
-        const x1 = xx + length <= right ? xx : Math.max(left, xx - length);
-        const x2 = x1 === xx ? Math.min(right, xx + length) : xx;
-        for (const [price, color] of [[d.stop, "#f28491"], [d.target, "#65d7b3"]] as const) {
-          svg.push(band(x1, x2, Math.min(price, d.entry), Math.max(price, d.entry), color, 0.16));
-        }
-        svg.push(priceLine(x1, x2, d.entry, "#f3eadc"));
-        labels.push(tag(x1, d.entry, `${d.direction} · RR ${Number(d.rr.toFixed(2))} · ${d.thesis}`, "#f3eadc"));
-      }
-      continue;
-    }
-    if (d.start_time > last.time || (d.end_time !== undefined && d.end_time < first.time)) continue;
-    const x1 = timeX(d.start_time), x2 = d.end_time === undefined ? right : timeX(d.end_time);
-    if (d.type === "level") {
-      const color = d.color && /^(?:#[a-f\d]{3}|#[a-f\d]{6}|[a-z]{1,12})$/i.test(d.color) ? d.color : colors.claude;
-      svg.push(priceLine(x1, x2, d.price, color, d.style === "dashed" ? "6 4" : "", 2));
-      labels.push(tag(x1, d.price, d.label, color));
-    } else if (d.type === "zone") {
-      const color = d.kind === "custom" ? colors.claude : colors[d.kind];
-      svg.push(band(x1, x2, d.bottom, d.top, color, 0.16));
-      labels.push(tag(x1, d.top, d.kind + " · " + d.label, color));
-    } else {
-      svg.push(band(x1, x2, d.low, d.high, colors.claude, 0.11), priceLine(x1, x2, d.eq, colors.claude, "6 4"));
-      labels.push(tag(x1, d.high, "DR · " + d.label, colors.claude), tag(x1, d.eq, "EQ " + fmt(d.eq), colors.claude));
-    }
-  }
-  svg.push(labels.join(""), "</g>");
+  svg.push(pivots.join(""), labels.join(""), "</g>");
   const legend = [
     [left, "SNR", colors.SNR], [99, "FVG", colors.FVG], [169, "RB", colors.RB], [225, "DR / EQ", colors.DR],
     [320, "Fractal", colors.pivot], [414, "Swept", colors.swept], [509, "Claude drawings", colors.claude],

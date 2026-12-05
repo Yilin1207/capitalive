@@ -82,7 +82,8 @@ function countInk(plot,colors,tolerance=0) {
 }
 const scope = {symbol:'NAS100',timeframe:'H4'};
 const toolNames=inspect(['--method','tools/list']).tools.map(tool=>tool.name);
-assert.equal(toolNames.length,11);
+assert.equal(toolNames.length,12);
+assert.ok(toolNames.includes('draw_note'));
 assert.ok(toolNames.includes('get_chart_snapshot'));
 const initial=drawingCall('list_drawings',scope);
 assert.equal(initial.drawings.length,0,'Use a new isolated test database');
@@ -102,6 +103,7 @@ assert.ok(countInk(baseline,[[187,163,255],[120,134,155]])>10,'Missing PA fracta
 const browser=await chromium.launch();
 try {
   const page=await browser.newPage();
+  page.setDefaultTimeout(20000);
   // A non-default symbol and timeframe ensure /chart actually applies the link parameters.
   const alternate={symbol:'EURUSD',timeframe:'D1'};
   const alternateLink=drawingCall('list_drawings',alternate,alternate).chart_url;
@@ -113,8 +115,10 @@ try {
   await page.goto(initial.chart_url);
   const name='Inspector chart level';
   const common={...scope,start_time:open+1,label:name};
-  const level=drawingCall('draw_level',{...common,price:entry+step/2,color:'#FF00A8',style:'dashed'});
+  const level=drawingCall('draw_level',{...common,price:entry+step/2,role:'A',direction:'short',color:'#FF00A8',style:'dashed'});
   assert.equal(level.start_time,open);
+  assert.equal(level.role,'A');
+  assert.equal(level.direction,'short');
   const withLevel=await snapshot();
   const marker=[[255,0,168]];
   assert.ok(countInk(withLevel,marker,35)>countInk(baseline,marker,35)+10,'The saved level must add magenta pixels in the plot');
@@ -122,8 +126,14 @@ try {
   const dr=drawingCall('draw_dr',{...common,label:'Inspector DR',high:entry+step,low:entry-step});
   assert.ok(Math.abs(dr.eq-entry)<1e-8);
   const point=drawingCall('mark_point',{...scope,time:open,price:entry,kind:'A',label:'Inspector A'});
-  const trade=drawingCall('draw_trade_plan',{...scope,time:open,entry,stop:entry-step,target:entry+2*step,thesis:'Inspector chart verification'});
+  const trade=drawingCall('draw_trade_plan',{...scope,time:open,entry,stop:entry-step,target:entry+2*step,thesis:'Inspector chart verification',colors:JSON.stringify({target:'#efc652'})});
   assert.ok(Math.abs(trade.rr-2)<1e-8);
+  const noteText='Inspector thesis card with enough text to wrap on the chart and in the exported PNG.';
+  const withPlan=await snapshot();
+  const note=drawingCall('draw_note',{...scope,time:open+1,price:entry,text:noteText});
+  assert.equal(note.time,open);
+  assert.equal(note.text,noteText);
+  assert.ok(!(await snapshot()).equals(withPlan),'Anchored note must change the rendered plot');
   // Poll happens in the open page; no reload between writes, toggle and deletes.
   const summary=page.locator('summary').filter({hasText:'Claude'});
   await summary.waitFor({timeout:25000});await summary.click();
@@ -134,14 +144,27 @@ try {
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
-  assert.equal(drawingCall('list_drawings',scope).drawings.length,5);
+  assert.equal(drawingCall('list_drawings',scope).drawings.length,6);
   const annotated=await snapshot();
   assert.ok(!annotated.equals(withLevel),'Adding the other four drawings must change the plot');
   assert.equal(drawingCall('delete_drawing',{id:level.id}).deleted.id,level.id);
   const cleared=drawingCall('clear_drawings',scope);
-  assert.deepEqual(cleared.deleted_ids.sort(),[zone.id,dr.id,point.id,trade.id].sort());
+  assert.deepEqual(cleared.deleted_ids.sort(),[zone.id,dr.id,point.id,trade.id,note.id].sort());
   await summary.waitFor({state:'hidden',timeout:20000});
   assert.equal(drawingCall('list_drawings',scope).drawings.length,0);
+  const uiNote=drawingCall('draw_note',{...scope,time:open,price:entry,text:'Inspector toolbar cleanup'});
+  await summary.waitFor({timeout:20000});
+  console.log('New note visible before toolbar clear.');
+  await page.getByRole('button',{name:'Удалить рисунки Claude',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Токен или URL коннектора MCP').fill(url.href);
+  const deleting=page.waitForResponse(response=>response.request().method()==='DELETE' && new URL(response.url()).pathname==='/api/drawings');
+  await dialog.getByRole('button',{name:'Удалить',exact:true}).click();
+  const response=await deleting;
+  assert.equal(response.status(),200);
+  assert.deepEqual((await response.json()).deleted_ids,[uiNote.id]);
+  await expect(dialog).toBeHidden();
+  assert.equal(drawingCall('list_drawings',scope).drawings.length,0);
   assert.ok((await snapshot()).equals(baseline),'Clearing drawings must restore the recorded candle and PA plot');
-  console.log('Inspector and Chromium verified 11 tools, local chart links, candle and PA pixels, five drawings and cleanup.');
+  console.log('Inspector and Chromium verified 12 tools, chart links, pixels, notes and scoped cleanup.');
 } finally {await browser.close();}
