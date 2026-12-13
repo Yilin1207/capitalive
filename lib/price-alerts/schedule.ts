@@ -3,7 +3,7 @@ import {QueueClient} from '@vercel/queue';
 import {archiveConfigured} from '../archive';
 import {drawingNamespace} from '../chart-mcp/drawings';
 import {alertCache, withRosterCache} from './cache';
-import {jobLifetimeSeconds, nextSlot, runAlertCycle, signSlot, validSlot} from './cycle';
+import {jobLifetimeSeconds, marketClosed, nextSlot, runAlertCycle, signSlot, validSlot} from './cycle';
 import {loadAlertRoster, scanPriceAlerts} from './monitor';
 
 export const alertTopic = 'capitalive-bid-alerts';
@@ -50,6 +50,8 @@ export async function handleAlertJob(message: unknown, topic: string) {
     const activeUntil = await cache.get('active-until');
     if (typeof activeUntil !== 'number' || activeUntil <= started) return;
   }
+  // No prices move over the weekend: end the chain without SQL or Capital.com calls.
+  if (marketClosed(started)) return;
   const roster = message.refresh ? await snapshots.refresh(loadAlertRoster) : await snapshots.read();
   // A cache eviction pauses this chain until the next independent refresh, without waking SQL every minute.
   if (!roster) return;

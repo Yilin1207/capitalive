@@ -1,10 +1,23 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
+import {nyOffset} from '../ny-grid';
 
 const minute = 60_000;
+const hour = 60 * minute;
+/** One scan every two minutes. The monitor's 5-minute retry window still covers every closed minute. */
+export const cycleMs = 2 * minute;
 export const jobLifetimeSeconds = 10 * 60;
 
 export function nextSlot(now: number) {
-  return (Math.floor(now / minute) + 1) * minute;
+  return (Math.floor(now / cycleMs) + 1) * cycleMs;
+}
+
+/** All monitored CFDs (EURUSD and the indices) are shut from Friday 17:00 to Sunday 17:00 America/New_York.
+ * The chain stops in that window; the hourly watchdog restarts it at the Sunday open. */
+export function marketClosed(ms: number) {
+  const local = new Date(ms + nyOffset(ms));
+  const day = local.getUTCDay();
+  const clock = local.getUTCHours() * hour + local.getUTCMinutes() * minute;
+  return day === 6 || (day === 5 && clock >= 17 * hour) || (day === 0 && clock < 17 * hour);
 }
 
 export function signSlot(slot: number, scope: string, key: string, refresh = false) {
