@@ -20,6 +20,11 @@ const defaultSelection: ChartSelection = { symbol: "NAS100", timeframe: "H4", la
 const layerLabels = {claude:"Claude",engine:"Движок",all:"Все"};
 const emptyElements: ChartElement[] = [];
 
+function fitCandles(chart: IChartApi) {
+  chart.priceScale("right").setAutoScale(true);
+  chart.timeScale().fitContent();
+}
+
 export default function CandleChart({ instruments }: ChartProps) {
   const [selection, setSelection] = useState(defaultSelection);
   return <ChartPanel instruments={instruments} selection={selection} onChange={setSelection} legacyAnalysis />;
@@ -194,7 +199,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
     setSelected(null);
     const identity = `${symbol}:${timeframe}:${side}`;
     if (currentData && chartIdentity.current !== identity) {
-      chart.current.timeScale().fitContent();
+      fitCandles(chart.current);
       chartIdentity.current = identity;
     }
     const latest = plotted.findLast(bar => bar.close !== undefined);
@@ -240,7 +245,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
       </div></div>
       {engineVisible && <label className="claude-toggle"><input type="checkbox" checked={showInactive} onChange={event => onChange({...selection,showInactive:event.target.checked})}/>Неактивные</label>}
       {engineVisible && side === "ask" && <span className="chart-source">PA · BID</span>}
-      <button className="fit-button" onClick={() => chart.current?.timeScale().fitContent()}>Весь диапазон</button>
+      <button className="fit-button" onClick={() => chart.current && fitCandles(chart.current)}>Весь диапазон</button>
       <DrawingActions key={symbol + timeframe} symbol={symbol} timeframe={timeframe} selected={selectedDrawing} owner={owner} remove={remove} />
       <PriceAlertControls token={owner.token} />
       <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
