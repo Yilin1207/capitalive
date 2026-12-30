@@ -13,6 +13,7 @@ export const INSTRUMENTS = {
   JP225: { unit: "point", unit_size: 1, precision: 1, min_remaining_units: 1 },
   UK100: { unit: "point", unit_size: 1, precision: 2, min_remaining_units: 1 },
   GER40: { unit: "point", unit_size: 1, precision: 2, min_remaining_units: 1 },
+  USOIL: { unit: "point", unit_size: 0.001, precision: 3, min_remaining_units: 1 },
   EU50: { unit: "point", unit_size: 1, precision: 2, min_remaining_units: 1 },
 } as const;
 export type AnalysisSettings = { min_remaining_units: number; atr_fraction: number };

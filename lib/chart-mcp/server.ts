@@ -9,7 +9,7 @@ import { getCandles, getElements, MarketDataError } from './market';
 import { createDrawing, listDrawings, clearDrawings, deleteDrawing } from './drawings';
 import { DrawingInputError, LEVEL_ROLES, LEVEL_STYLES, POINT_KINDS, TRADE_DIRECTIONS, ZONE_KINDS } from './model';
 
-const scope = { symbol: z.enum(ACTIVE_RESEARCH_SYMBOLS), timeframe: z.enum(TIMEFRAMES) };
+const scope = { symbol: z.enum([...ACTIVE_RESEARCH_SYMBOLS,"WTI","XTIUSD"]).transform(v=>v==="WTI"||v==="XTIUSD"?"USOIL":v), timeframe: z.enum([...TIMEFRAMES,"MN"]).transform(v=>v==="MN"?"MN1":v) };
 const assetScope = { symbol:scope.symbol, timeframe:scope.timeframe.optional() };
 const drawingScope = { ...scope, visible_on:z.array(scope.timeframe).min(1).max(TIMEFRAMES.length).optional()
   .describe('Optional display timeframes. Omit to show this drawing on every timeframe of the symbol. timeframe is its original UTC candle grid.') };

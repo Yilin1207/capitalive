@@ -9,9 +9,9 @@ export const SNR_LAYER:Record<Exclude<Timeframe,'H1'>,keyof ChartLayers>={MN1:'s
 const escape = (text: unknown) => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 
 /** Deterministic OHLC rendering shared by browser and PNG API; no remote assets or generated prices. */
-export function chartSvg(data: CandleResponse, analysis: SeriesAnalysis, symbol: AnalysisSymbol, side: PriceSide, layers: ChartLayers = DEFAULT_LAYERS, bars = 120, htf?:ChartHtf) {
+export function chartSvg(data: CandleResponse, analysis: SeriesAnalysis, symbol: AnalysisSymbol, side: PriceSide, layers: ChartLayers = DEFAULT_LAYERS, bars = 120, htf?:ChartHtf,tick?:{generated:string;price:number|null;time:string|null;status:string}) {
   const snrEnabled=Object.values(SNR_LAYER).some(key=>layers[key]);
-  const width = 1400, height = snrEnabled ? 1280 : 1000, left = 72, right = 1250, top = 140, bottom = 694;
+  const width = 1400, height = snrEnabled ? 1280 : !Object.values(layers).some(Boolean)?820:1000, left = 72, right = 1250, top = 140, bottom = 694;
   const candles = data.candles.slice(-bars), offset = data.candles.length - candles.length;
   const prices = candles.flatMap(c => [c.low[side], c.high[side]]).filter((p): p is number => p !== null);
   if (!prices.length) throw new Error("No valid prices for selected chart side");
@@ -96,6 +96,14 @@ export function chartSvg(data: CandleResponse, analysis: SeriesAnalysis, symbol:
     svg.push(`<path d="M${xx} ${yy}l-5 ${dy}h10Z" fill="${f.liquidity_status === "swept" ? "#65738a" : f.liquidity_status === "touched" ? "#edbd64" : "#c8b3ff"}"/>`);
   }
   svg.push(`</g>`);
+  const latest=candles.at(-1)?.close[side];
+  const priceLabel=latest==null?'unavailable':fmt(latest);
+  svg.push(`<text x="1320" y="114" text-anchor="end" font-size="14">Last candle close: ${priceLabel}</text>`);
+  if(!Object.values(layers).some(Boolean)){
+    svg.push(`<text x="72" y="762" font-size="15">RAW OHLC · Last candle close is not a live tick · UTC</text></g></svg>`);
+    if(tick)svg.splice(-1,0,`<text x="72" y="792" font-size="15">Generated ${escape(tick.generated)} · ${escape(tick.status)} · ${side.toUpperCase()} ${tick.price==null?"unavailable":fmt(tick.price)} · Quote time ${escape(tick.time??"unknown")}</text>`);
+    return svg.join("");
+  }
   const selected = analysis.ranges.selected;
   svg.push(`<text x="72" y="756" font-size="13" fill="#c8b3ff">${layers.fractals ? "Confirmed fractals: purple untouched / amber touched (equal) / grey swept (strict cross)" : "Fractals hidden"}</text>`);
   svg.push(`<text x="72" y="781" font-size="13">${escape(!layers.ranges&&!layers.eq ? 'Range / EQ layers hidden' : selected.equilibrium === null ? "Range unconfirmed: missing opposite fractal" : `${selected.status.toUpperCase()} RANGE ${fmt(selected.lower!)} - ${fmt(selected.upper!)} / EQ ${fmt(selected.equilibrium)} / above EQ: Premium; below: Discount`)}${(layers.ranges||layers.eq)&&selected.boundaries_swept ? " / boundary swept" : ""}</text>`);

@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CandlestickSeries, ColorType, CrosshairMode, LineStyle, createChart, createTextWatermark, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import { TIMEFRAMES, type Candle, type CandleResponse, type PriceSide, type Timeframe } from "@/lib/candle-data";
+import "./market-tools.css";
+import {Layout} from "./chart-layout";
+import {MarketTools,ManualTools} from "./market-tools";
+import {ACTIVE_RESEARCH_SYMBOLS,canonicalSymbol,canonicalFrame} from "@/lib/active-research-markets";
 import AnalysisChart from "./analysis-chart";
 import { ClaudeDrawingList, DrawingActions, useChartOwner, useClaudeDrawings } from "./claude-layer";
 import { claudePrimitive } from "./claude-primitive";
@@ -14,7 +18,7 @@ import { chartTheme, contrastLabel } from "@/lib/chart-mcp/theme";
 function utc(value: string) { return `${value.replace("T", " ").replace(".000Z", "").replace("Z", "")} UTC`; }
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 6 });
 
-type ChartProps = { instruments: { symbol: string; name: string }[] };
+type ChartProps = { markets:string[]; instruments: { symbol: string; name: string }[] };
 type ChartSelection = { symbol: string; timeframe: Timeframe; layers: ChartLayers | "none"; showInactive:boolean };
 const defaultSelection: ChartSelection = { symbol: "NAS100", timeframe: "H4", layers:"claude", showInactive:false };
 const layerLabels = {claude:"Claude",engine:"Движок",all:"Все"};
@@ -25,16 +29,18 @@ function fitCandles(chart: IChartApi) {
   chart.timeScale().fitContent();
 }
 
-export default function CandleChart({ instruments }: ChartProps) {
+export default function CandleChart({ instruments,markets }: ChartProps) {
   const [selection, setSelection] = useState(defaultSelection);
-  return <ChartPanel instruments={instruments} selection={selection} onChange={setSelection} legacyAnalysis />;
+  return <ChartPanel markets={markets} instruments={instruments} selection={selection} onChange={setSelection} legacyAnalysis />;
 }
 
-export function LinkedCandleChart({ instruments }: ChartProps) {
+export function LinkedCandleChart({ instruments,markets }: ChartProps) {
   const query = useSearchParams();
-  const symbol = instruments.find(item => item.symbol === query.get("symbol"))?.symbol ?? defaultSelection.symbol;
-  const timeframe = TIMEFRAMES.find(value => value === query.get("tf")) ?? defaultSelection.timeframe;
-  const layers = CHART_LAYERS.find(layer => layer === query.get("layers")) ?? (query.get("layer") === "none" ? "none" : "claude");
+  const symbol = canonicalSymbol(query.get("symbol")??defaultSelection.symbol);
+  if(!markets.includes(symbol))return <p role="alert">Инструмент не поддерживается. <a href="/api/instruments">Список инструментов</a></p>;
+  const timeframe = TIMEFRAMES.find(value => value === canonicalFrame(query.get("tf")??query.get("timeframe")??defaultSelection.timeframe));
+  if(!timeframe)return <p role="alert">Недоступный период. Выберите MN1, W1, D1, H4 или H1.</p>;
+  const layers = CHART_LAYERS.find(layer => layer === query.get("layers")) ?? (query.get("layer") === "none" || query.get("layers")==="none" ? "none" : "claude");
   const showInactive = query.get("show_inactive") === "true";
   function update(next: ChartSelection) {
     const url = new URL(window.location.href);
@@ -47,15 +53,18 @@ export function LinkedCandleChart({ instruments }: ChartProps) {
     else url.searchParams.delete("show_inactive");
     window.history.pushState(null, "", url);
   }
-  return <ChartPanel instruments={instruments} selection={{ symbol, timeframe, layers, showInactive }} grid={query.get("grid") === "true"} onChange={update} />;
+  return <ChartPanel markets={markets} instruments={instruments} selection={{ symbol, timeframe, layers, showInactive }} grid={query.get("grid") === "true"} onChange={update} />;
 }
 
-function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = false }: ChartProps & {
+function ChartPanel({ instruments, markets, selection, onChange, legacyAnalysis, grid = false }: ChartProps & {
   selection: ChartSelection; onChange: (value: ChartSelection) => void; legacyAnalysis?:boolean; grid?:boolean;
 }) {
   const { symbol, timeframe, layers, showInactive } = selection;
-  const claudeVisible = layers === "claude" || layers === "all";
-  const engineVisible = layers === "engine" || layers === "all";
+  const [clean,setClean]=useState(false);
+  const rawOnly=!ACTIVE_RESEARCH_SYMBOLS.some(s=>s===symbol);
+  const claudeVisible = !rawOnly && !clean && (layers === "claude" || layers === "all");
+  const engineVisible = !rawOnly && !clean && (layers === "engine" || layers === "all");
+
   const [side, setSide] = useState<PriceSide>("bid");
   const { drawings, failed: drawingsFailed, remove } = useClaudeDrawings(symbol, timeframe, claudeVisible);
   const [selectedId, setSelectedId] = useState<string|null>(null);
@@ -66,7 +75,8 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
   const [engine, setEngine] = useState<{scope:string;elements:ChartElement[];failed:boolean}|null>(null);
   const scope = new URLSearchParams({symbol,timeframe}).toString();
   const currentEngine = engineVisible && engine?.scope === scope ? engine : null;
-  const [data, setData] = useState<CandleResponse | null>(null);
+  const [loaded, setData] = useState<CandleResponse | null>(null);
+  const data = loaded?.symbol===symbol&&loaded.timeframe===timeframe?loaded:null;
   const [selected, setSelected] = useState<Candle | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -76,6 +86,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const rows = useRef(new Map<number, Candle>());
   const chartIdentity = useRef("");
+  const ranges=useRef(new Map<string,{from:number;to:number}>());
 
   useEffect(() => {
     if (!container.current) return;
@@ -162,7 +173,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
       try {
         const response = await fetch(`/api/candles?${new URLSearchParams({ symbol, timeframe })}`, { signal: abort.signal, cache: "no-store" });
         const body = await response.json();
-        if (!response.ok || !body.ok) {
+        if (!response.ok || !body.ok || body.symbol!==symbol || body.timeframe!==timeframe) {
           delay = Math.max(delay, (Number(response.headers.get("Retry-After")) || 60) * 1000);
           throw new Error(body.error?.message ?? "Свечи недоступны");
         }
@@ -179,12 +190,19 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
         }
       }
     }
+    const reconnect=()=>{if(!abort.signal.aborted)setRefresh(n=>n+1)};
+    window.addEventListener("online",reconnect);
     void load();
-    return () => { abort.abort(); clearTimeout(timer); };
+    return () => { abort.abort(); clearTimeout(timer); window.removeEventListener("online",reconnect); };
   }, [symbol, timeframe, refresh]);
 
   useEffect(() => {
     if (!series.current || !chart.current) return;
+    const previous=chartIdentity.current;
+    const visible=chart.current.timeScale().getVisibleLogicalRange();
+    if(previous && visible && rows.current.size && previous!==`${symbol}:${timeframe}:${side}`){
+      ranges.current.set(previous,{from:visible.from,to:visible.to});
+    }
     rows.current = new Map();
     const currentData = data?.symbol === symbol && data.timeframe === timeframe ? data : null;
     const plotted = (currentData?.candles ?? []).map(candle => {
@@ -194,14 +212,17 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
       rows.current.set(time, candle);
       return { time, open, high, low, close };
     });
-    series.current.applyOptions({ priceFormat: { type: "price", precision: symbol==='JP225'?1:/USDJPY/.test(symbol) ? 3 : /EURUSD|GBPUSD/.test(symbol) ? 5 : /XAGUSD/.test(symbol) ? 3 : 2, minMove: symbol==='JP225'?0.1:/EURUSD|GBPUSD/.test(symbol) ? 0.00001 : /USDJPY|XAGUSD/.test(symbol) ? 0.001 : 0.01 } });
+    series.current.applyOptions({ priceFormat: { type: "price", precision: symbol==='JP225'?1:/USDJPY|USOIL|BRENT/.test(symbol) ? 3 : /EURUSD|GBPUSD/.test(symbol) ? 5 : /XAGUSD/.test(symbol) ? 3 : 2, minMove: symbol==='JP225'?0.1:/EURUSD|GBPUSD/.test(symbol) ? 0.00001 : /USDJPY|XAGUSD|USOIL|BRENT/.test(symbol) ? 0.001 : 0.01 } });
     series.current.setData(plotted);
     setSelected(null);
     const identity = `${symbol}:${timeframe}:${side}`;
     if (currentData && chartIdentity.current !== identity) {
       fitCandles(chart.current);
+      const saved=ranges.current.get(identity);
+      if(saved&&saved.from<plotted.length&&saved.to>=0)chart.current.timeScale().setVisibleLogicalRange(saved);
       chartIdentity.current = identity;
     }
+    if(!currentData)chartIdentity.current="";
     const latest = plotted.findLast(bar => bar.close !== undefined);
     if (latest?.close !== undefined && latest.open !== undefined) {
       const target = series.current;
@@ -225,7 +246,7 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
     return () => { if (series.current === target) target.detachPrimitive(primitive); };
   }, [data, drawings, currentEngine, selectedDrawing?.id, showInactive, symbol, timeframe]);
 
-  const candle = selected ?? data?.candles.at(-1);
+  const candle = data ? selected ?? data.candles.at(-1) : null;
   const last = data?.candles.at(-1);
   const missingSide = data?.candles.filter(row => row.open[side] === null).length ?? 0;
   const currentPeriod = data?.metadata.diagnostics.current_period;
@@ -240,15 +261,19 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
       <div className="control-group"><span>Сторона цены</span><div className="segmented">
         {(["bid", "ask"] as const).map(value => <button key={value} aria-pressed={value === side} onClick={() => setSide(value)}>{value.toUpperCase()}</button>)}
       </div></div>
-      <div className="control-group"><span>Слои</span><div className="segmented" role="group" aria-label="Слои">
-        {CHART_LAYERS.map(layer => <button type="button" key={layer} aria-pressed={layers === layer} onClick={() => onChange({...selection,layers:layer})}>{layerLabels[layer]}</button>)}
+      {rawOnly?<span className="environment">RAW OHLC</span>:<><div className="control-group"><span>Слои</span><div className="segmented" role="group" aria-label="Слои">
+        {CHART_LAYERS.map(layer => <button type="button" key={layer} aria-pressed={!clean&&layers === layer} onClick={() => {setClean(false);onChange({...selection,layers:layer})}}>{layerLabels[layer]}</button>)}
       </div></div>
+      <button type="button" aria-pressed={clean} onClick={()=>setClean(!clean)}>Чистый график</button></> }
       {engineVisible && <label className="claude-toggle"><input type="checkbox" checked={showInactive} onChange={event => onChange({...selection,showInactive:event.target.checked})}/>Неактивные</label>}
       {engineVisible && side === "ask" && <span className="chart-source">PA · BID</span>}
       <button className="fit-button" onClick={() => chart.current && fitCandles(chart.current)}>Весь диапазон</button>
-      <DrawingActions key={symbol + timeframe} symbol={symbol} timeframe={timeframe} selected={selectedDrawing} owner={owner} remove={remove} />
+      {!rawOnly&&<DrawingActions key={symbol + timeframe} symbol={symbol} timeframe={timeframe} selected={selectedDrawing} owner={owner} remove={remove} />}
       <PriceAlertControls token={owner.token} />
-      <span className="environment">{data?.environment.toUpperCase() ?? "—"}</span>
+    </div>
+    <div className="chart-extras">
+    <MarketTools chart={chart} series={series} side={side} symbol={symbol} data={data} clean={clean}/>
+    {!rawOnly&&<ManualTools key={scope+side+!!data} chart={chart} series={series} side={side} symbol={symbol} data={data} clean={clean}/>}
     </div>
     <div className="ohlc" aria-live="polite">
       <strong>{symbol} · {timeframe} · {side.toUpperCase()}</strong>
@@ -261,11 +286,13 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
         <span>{plan.thesis}</span>
       </button>)}
     </div>}
+    <Layout chart={chart} series={series} side={side} symbol={symbol} data={data} tf={timeframe} markets={markets}>
     <div className="chart-wrap">
       <div ref={container} tabIndex={0} className="chart-canvas" aria-label={`${symbol} ${timeframe}, цены ${side}, время UTC`} />
       {loading && <div className="chart-message" role="status">Загрузка свечей Capital.com…</div>}
       {error && <div className="chart-message" role="alert"><strong>Данные недоступны</strong><p>{error}</p><button onClick={() => setRefresh(value => value + 1)}>Повторить</button></div>}
     </div>
+    </Layout>
     {drawingsFailed && <p className="data-warning" role="status">Не удалось обновить разметку Claude. Повторяем запрос.</p>}
     {currentEngine?.failed && <p className="data-warning" role="status">Элементы движка недоступны. Повторяем запрос.</p>}
     <ClaudeDrawingList drawings={drawings} selectedId={selectedDrawing?.id ?? null} select={setSelectedId} />
@@ -283,6 +310,6 @@ function ChartPanel({ instruments, selection, onChange, legacyAnalysis, grid = f
     </p>}
     {data?.metadata.insufficient_history && <p className="data-warning">Доступно меньше валидных свечей, чем запрошено: {data.metadata.returned} из {data.metadata.requested}.</p>}
     {(missingSide > 0 || (data?.metadata.discarded_rows ?? 0) > 0 || (data?.metadata.discarded_sides ?? 0) > 0) && <p className="data-warning">Проверка данных: пропущено строк — {data?.metadata.discarded_rows}; некорректных сторон — {data?.metadata.discarded_sides}; свечей без {side.toUpperCase()} — {missingSide}. Пропуски не заполняются.</p>}
-    {legacyAnalysis && data && <AnalysisChart data={data} side={side} />}
+    {legacyAnalysis && !rawOnly && !clean && data && <AnalysisChart data={data} side={side} />}
   </section>;
 }

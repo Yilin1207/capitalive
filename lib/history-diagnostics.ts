@@ -1,4 +1,6 @@
 import { HISTORY, type Candle, type RejectedCandle, type Timeframe } from "./candle-data.ts";
+import { weekStart } from "./session-candles";
+import { bucketStart, type Grid } from "./ny-grid";
 import { monthStart } from "./monthly-candles";
 
 type Observation = {
@@ -19,9 +21,9 @@ export function periodStart(time: number, timeframe: Timeframe): number {
 // market sessions and holidays are deliberately NOT inferred from price history.
 export function historyDiagnostics(
   observation: Observation, candles: Candle[], timeframe: Timeframe,
-  fetchedAt: number, evaluatedAt: number, ttlSeconds: number,
+  fetchedAt: number, evaluatedAt: number, ttlSeconds: number, grid: Grid | "utc_week" = "utc",
 ) {
-  const currentTime = new Date(periodStart(evaluatedAt, timeframe)).toISOString();
+  const currentTime = new Date(grid === "utc_week" ? weekStart(evaluatedAt) : timeframe === "H4" || timeframe === "D1" ? bucketStart(evaluatedAt, timeframe, grid) : periodStart(evaluatedAt, timeframe)).toISOString();
   const accepted = new Set(candles.map(candle => candle.time));
   const providerTimes = observation.provider_times.filter(time => Date.parse(time) <= fetchedAt);
   const provider = new Set(providerTimes);

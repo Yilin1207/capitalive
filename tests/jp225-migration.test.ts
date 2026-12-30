@@ -4,8 +4,8 @@ import {buildIntelligence} from '../lib/knowledge/intelligence';import {buildDes
 import {closedFrame} from '../lib/knowledge/data';import {detectFractals,detectFvg} from '../lib/knowledge/detectors';import {regularSession,calendarDiagnostics} from '../lib/research/calendars';
 import {jp225Synthetic} from './fixtures/jp225-synthetic';
 import {marketAudit} from '../lib/market-audit';import type {Timeframe} from '../lib/candle-data';
-test('six active research markets use verified Capital.com epics',async()=>{
- assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS,['EURUSD','NAS100','EU50','JP225','UK100','GER40']);assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS.map(s=>VERIFIED_MARKETS[s].epic),['EURUSD','US100','EU50','J225','UK100','DE40']);assert.equal(analysisParams(new URLSearchParams({symbol:'JP225'})).symbol,'JP225');
+test('seven active research markets use verified Capital.com epics',async()=>{
+ assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS,['EURUSD','NAS100','EU50','JP225','UK100','GER40','USOIL']);assert.deepEqual(ACTIVE_RESEARCH_SYMBOLS.map(s=>VERIFIED_MARKETS[s].epic),['EURUSD','US100','EU50','J225','UK100','DE40','OIL_CRUDE']);assert.equal(analysisParams(new URLSearchParams({symbol:'JP225'})).symbol,'JP225');
  assert.equal(analysisParams(new URLSearchParams({symbol:'EU50'})).symbol,'EU50');
  let calls=0;const r=await deskReportHttp(new Request('https://local/api/desk-report?symbol=BRENT'),{getCandles:async()=>{calls++;throw Error('must not fetch');},getAnalysisQuote:async()=>{throw Error('must not fetch');}} as never);assert.equal(r.status,400);assert.equal(calls,0);
 });

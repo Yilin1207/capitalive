@@ -1,0 +1,186 @@
+[
+  {
+    "path": "instruments?symbol=WTI",
+    "status": 200,
+    "type": "application/json",
+    "size": 351,
+    "ms": 577,
+    "detail": " OIL_CRUDE"
+  },
+  {
+    "path": "market?symbol=XTIUSD",
+    "status": 200,
+    "type": "application/json",
+    "size": 1122,
+    "ms": 2764,
+    "detail": "USOIL OIL_CRUDE LIVE "
+  },
+  {
+    "path": "candles?symbol=USOIL&tf=H4&limit=300",
+    "status": 200,
+    "type": "application/json",
+    "size": 60451,
+    "ms": 874,
+    "detail": "USOIL OIL_CRUDE H4 300 "
+  },
+  {
+    "path": "snapshot?symbol=USOIL",
+    "status": 200,
+    "type": "application/json",
+    "size": 3758,
+    "ms": 1632,
+    "detail": "USOIL OIL_CRUDE LIVE MN1,W1,D1,H4"
+  },
+  {
+    "path": "analysis?symbol=USOIL&include_h1=1&compact=1",
+    "status": 200,
+    "type": "application/json",
+    "size": 4289,
+    "ms": 5412,
+    "detail": "USOIL OIL_CRUDE LIVE MN1,W1,D1,H4,H1"
+  },
+  {
+    "path": "/ai?symbol=USOIL&include_h1=1",
+    "status": 200,
+    "type": "text/html",
+    "size": 12967,
+    "ms": 223,
+    "detail": "tables 5"
+  },
+  {
+    "path": "chart?symbol=USOIL&tf=H4&clean=1&format=png",
+    "status": 200,
+    "type": "image/png",
+    "size": 70750,
+    "ms": 658,
+    "detail": "1400x820"
+  },
+  {
+    "path": "chart?symbol=USOIL&tf=MN&clean=1&format=svg",
+    "status": 200,
+    "type": "image/svg+xml",
+    "size": 15453,
+    "ms": 214,
+    "detail": "true"
+  },
+  {
+    "path": "structure?symbol=USOIL&tf=H4",
+    "status": 200,
+    "type": "application/json",
+    "size": 49242,
+    "ms": 685,
+    "detail": "USOIL H4  pa-structure-v6"
+  },
+  {
+    "path": "pa-candles?symbol=WTI&tf=H1&latest=10",
+    "status": 200,
+    "type": "application/json",
+    "size": 7230,
+    "ms": 4100,
+    "detail": "USOIL H1 10  pa-candles-page-v6"
+  },
+  {
+    "path": "pa-evidence?symbol=USOIL&timeframe=D1&view=structure",
+    "status": 200,
+    "type": "application/json",
+    "size": 46392,
+    "ms": 523,
+    "detail": "USOIL D1  pa-structure-v6"
+  },
+  {
+    "path": "chart-elements?symbol=USOIL&timeframe=H4",
+    "status": 200,
+    "type": "application/json",
+    "size": 71435,
+    "ms": 2724,
+    "detail": "USOIL H4 "
+  },
+  {
+    "path": "desk-report?symbol=USOIL",
+    "status": 200,
+    "type": "application/json",
+    "size": 64095,
+    "ms": 2432,
+    "detail": "USOIL PARTIAL  pa-engine-v6"
+  },
+  {
+    "path": "brief?symbol=USOIL&include_h1=1",
+    "status": 200,
+    "type": "application/json",
+    "size": 65314,
+    "ms": 5857,
+    "detail": "USOIL PARTIAL  pa-brief-v1"
+  },
+  {
+    "path": "markets",
+    "status": 200,
+    "type": "application/json",
+    "size": 630,
+    "ms": 3902,
+    "detail": ""
+  },
+  {
+    "path": "quotes",
+    "status": 200,
+    "type": "application/json",
+    "size": 27040,
+    "ms": 10251,
+    "detail": ""
+  },
+  {
+    "path": "health",
+    "status": 200,
+    "type": "application/json",
+    "size": 896,
+    "ms": 561,
+    "detail": ""
+  },
+  {
+    "path": "research-source?symbol=USOIL&mode=market",
+    "status": 200,
+    "type": "application/json",
+    "size": 1308,
+    "ms": 384,
+    "detail": "USOIL OIL_CRUDE "
+  },
+  {
+    "path": "market-audit?symbol=USOIL",
+    "status": 200,
+    "type": "application/json",
+    "size": 689064,
+    "ms": 1892,
+    "detail": "USOIL  2.1"
+  },
+  {
+    "path": "htf-zones?symbol=USOIL",
+    "status": 200,
+    "type": "application/json",
+    "size": 348607,
+    "ms": 448,
+    "detail": "USOIL  2.1"
+  },
+  {
+    "path": "/api",
+    "status": 200,
+    "type": "application/json",
+    "size": 13587,
+    "ms": 236,
+    "detail": " agent-index-v1"
+  },
+  {
+    "path": "/llms.txt",
+    "status": 200,
+    "type": "text/plain",
+    "size": 20888,
+    "ms": 222,
+    "detail": ""
+  },
+  {
+    "path": "/chart?symbol=USOIL&tf=H4&layer=claude",
+    "status": 200,
+    "type": "text/html",
+    "size": 14846,
+    "ms": 709,
+    "detail": ""
+  }
+]

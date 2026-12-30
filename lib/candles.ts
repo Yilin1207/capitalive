@@ -200,7 +200,7 @@ export async function getCandles(symbol: PublicSymbol, timeframe: Timeframe, lim
     closure_basis: timeframe === "MN1" ? "calendar_month_end_elapsed_at_fetch" : ny ? "bucket_end_elapsed_at_fetch" : "successor_or_nominal_interval_elapsed_at_fetch",
     ...(aggregation ? { aggregation } : {}),
     cache_ttl_seconds: TTL_SECONDS, cache_hit: hit,
-    diagnostics: historyDiagnostics(quality, candles, timeframe, Date.parse(data.fetched_at), Date.now(), TTL_SECONDS),
+    diagnostics: historyDiagnostics(quality, candles, timeframe, Date.parse(data.fetched_at), Date.now(), TTL_SECONDS, timeframe==="W1"?"utc_week":grid),
   } };
 }
 

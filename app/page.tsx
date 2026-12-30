@@ -1,5 +1,5 @@
 import CandleChart from "@/app/candle-chart";
-import { VERIFIED_MARKETS } from "@/lib/capital";
+import { PUBLIC_SYMBOLS, VERIFIED_MARKETS } from "@/lib/capital";
 import {ACTIVE_RESEARCH_SYMBOLS} from '@/lib/active-research-markets';
 
 export default function Home() {
@@ -7,7 +7,7 @@ export default function Home() {
     <main>
       <h1>Обзор рынка</h1>
       <p className="intro">Свечи Capital.com: MN1 · W1 · D1 · H4 · H1. Фракталы, диапазоны и FVG для {ACTIVE_RESEARCH_SYMBOLS.join(', ')}.</p>
-      <CandleChart instruments={ACTIVE_RESEARCH_SYMBOLS.map(symbol => ({ symbol, name: VERIFIED_MARKETS[symbol].name }))} />
+      <CandleChart markets={[...PUBLIC_SYMBOLS]} instruments={ACTIVE_RESEARCH_SYMBOLS.map(symbol => ({ symbol, name: VERIFIED_MARKETS[symbol].name }))} />
       <nav className="api-links" aria-label="Public API">
         <a href="/api/quotes">GET /api/quotes</a>
         <a href="/api/candles?symbol=NAS100&timeframe=H4&limit=200">GET /api/candles</a>

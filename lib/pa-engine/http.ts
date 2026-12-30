@@ -1,3 +1,4 @@
+import {canonicalSymbol,canonicalFrame} from '@/lib/active-research-markets';
 import {DETAIL_TFS} from '../knowledge/detectors';
 import {hourlyExecution} from './hourly-execution';
 import {eventItems} from './thesis-observations';
@@ -65,7 +66,7 @@ function snapshotCache(){
 const stores=new WeakMap<Dependencies,ReturnType<typeof snapshotCache>>();
 export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'candles'='report',deps:Dependencies=defaultDeps,batch=false):Promise<Response>{
  if(view==='brief'&&!batch&&new URL(request.url).searchParams.has('symbols'))return paBatch(request,deps);
- const requestUrl=new URL(request.url),origin=requestUrl.origin,p=requestUrl.searchParams,symbol=(p.get('symbol')??'EURUSD').toUpperCase(),side=(p.get('side')??'bid').toLowerCase();
+ const requestUrl=new URL(request.url),origin=requestUrl.origin,p=requestUrl.searchParams,symbol=canonicalSymbol(p.get("symbol") ?? "EURUSD"),side=(p.get('side')??'bid').toLowerCase();
  const desk=view==='report'||view==='brief';
  const includeH1=p.get('include_h1')==='1';
  const json=(body:unknown,status=200,retry=0)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Desk-Contract':PA_CONTRACT,'X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':'*',...(retry?{'Retry-After':String(retry)}:{})}});
@@ -80,7 +81,9 @@ export async function paHttp(request:Request,view:'report'|'brief'|'evidence'|'c
  if(request.method==='POST'&&request.headers.get('origin')&&request.headers.get('origin')!==new URL(request.url).origin)return fail('ORIGIN_REJECTED',403);
  if(request.method==='POST'&&request.body){const reader=request.body.getReader();try{const first=await reader.read();if(!first.done&&first.value.length)return fail('INTERPRETATION_DISABLED');}catch{return fail('INVALID_REQUEST');}finally{await reader.cancel().catch(()=>{});}}
  const grid=(p.get('grid')??'ny').toLowerCase() as Grid;if(!GRIDS.includes(grid))return fail('INVALID_GRID');
- const tf=p.get('timeframe')??'H4';const hourly=tf==='H1'&&!desk;
+ const tf=canonicalFrame(p.get('timeframe')??p.get('tf')??'H4');
+ if(p.has('tf')&&canonicalFrame(p.get('tf')!)!==tf)return fail('INVALID_TIMEFRAME');
+ if(p.has('tf')||p.has('timeframe'))p.set('timeframe',tf);const hourly=tf==='H1'&&!desk;
  const requestedFrames=hourly?DETAIL_TFS:PA_TFS;
  if(!requestedFrames.some(t=>t===tf))return fail('INVALID_TIMEFRAME');
  const offset=Number(p.get('offset')??0),limit=Number(p.get('limit')??(view==='candles'?50:8));if(!Number.isInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>(view==='candles'?200:50))return fail('INVALID_PAGE');
@@ -203,7 +206,7 @@ const STATUS_ORDER=['ERROR','STALE','UNVERIFIED','PARTIAL'];
 async function paBatch(request:Request,deps:Dependencies):Promise<Response>{
  const url=new URL(request.url),p=url.searchParams,docs=`${url.origin}/llms.txt`;
  const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Desk-Contract':PA_CONTRACT,'X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':'*'}});
- const list=(p.get('symbols')??'').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
+ const list=(p.get('symbols')??'').split(',').map(canonicalSymbol).filter(Boolean);
  if(p.has('symbol')||!list.length||new Set(list).size!==list.length||list.some(s=>!ACTIVE_RESEARCH_SYMBOLS.includes(s as typeof ACTIVE_RESEARCH_SYMBOLS[number])))
   return json({...paError(list.join(',')||'NONE','INVALID_REQUEST'),diagnostic:{message:'symbols must be a comma-separated list of distinct '+ACTIVE_RESEARCH_SYMBOLS.join(', ')+' (without symbol=).',docs}},400);
  const briefs:Record<string,unknown>={},results:Record<string,{http_status:number;status:string;snapshot_sha256:string|null;error:string|null}>={};
