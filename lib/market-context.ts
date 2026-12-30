@@ -42,6 +42,7 @@ export const TRADABLE_METADATA = {
   USDJPY: { role: "tradable", asset_class: "fx", region: "US_JP" },
   XAUUSD: { role: "tradable", asset_class: "metal", region: "GLOBAL" },
   XAGUSD: { role: "tradable", asset_class: "metal", region: "GLOBAL" },
+  USOIL: { role: "tradable", asset_class: "energy", region: "GLOBAL", representation: "spot_cfd", currency: "USD" },
   BRENT: { role: "tradable", asset_class: "energy", region: "GLOBAL" },
   US10Y: {
     role: "context",
@@ -59,7 +60,7 @@ export const RELATIONSHIPS = {
   UK: ["UK100", "GBPUSD", "BRENT"],
   JAPAN: ["JP225", "USDJPY", "US10Y"],
   METALS: ["XAUUSD", "XAGUSD", "US10Y"],
-  ENERGY: ["BRENT", "GER40", "EU50", "UK100"],
+  ENERGY: ["USOIL", "BRENT", "GER40", "EU50", "UK100"],
 } as const;
 
 export const UNAVAILABLE_CONTEXT_MARKETS = {

@@ -4,6 +4,8 @@ import { providerTime } from './tick-data';
 import { actionableLive, quoteQuality, type QuoteQuality } from './market-semantics';
 
 export type MarketQuote = {
+  session?:import('./analysis-quote').Session|null;
+  decimal_places?:number|null;
   source_type: "WEBSOCKET" | "REST";
   role?: "tradable" | "context";
   retrieved_at?: string | null;
@@ -89,7 +91,7 @@ export function normalizeQuote(
   const ageSeconds = quoteTime
     ? (serverTimeMs - quoteTime.getTime()) / 1000
     : null;
-  const delaySeconds = finiteNumber(batchMarket?.delayTime);
+  const delaySeconds = finiteNumber(snapshot.delayTime) ?? finiteNumber(batchMarket?.delayTime);
 
   const marketStatus =
     typeof snapshot.marketStatus === "string" ? snapshot.marketStatus : null;

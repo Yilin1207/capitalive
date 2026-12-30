@@ -1,6 +1,7 @@
+import {paHttp} from "@/lib/pa-engine/http";
 import { getCandles, HistoryError } from "@/lib/candles";
 import { HISTORY, TIMEFRAMES, parseLimit, type Timeframe, type CandleResponse } from "@/lib/candle-data";
-import { checkHistoryRequest, historyFailure, historyJson, historyOptions, historySymbol } from "@/lib/history-http";
+import { checkHistoryRequest, historyFailure, historyJson, historyOptions, historySymbol, historyFrame } from "@/lib/history-http";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,16 @@ export async function GET(request: Request) {
     checkHistoryRequest(request);
     const params = new URL(request.url).searchParams;
     const symbol = historySymbol(params);
+    if(params.has('tf')||params.has('timeframe')){
+      const frame=historyFrame(params) as Timeframe;
+      if(!TIMEFRAMES.includes(frame))throw new HistoryError("INVALID_TIMEFRAME","Unsupported timeframe",400);
+      const url=new URL(request.url);
+      url.searchParams.set('timeframe',frame);
+      url.searchParams.delete('tf');
+      url.searchParams.set('view','structure');
+      if(!params.has('grid'))url.searchParams.set('grid','utc');
+      return paHttp(new Request(url,{headers:request.headers}),'evidence');
+    }
     // Opt-in preserves the latency, availability and JSON contract of older callers.
     const timeframes = TIMEFRAMES.filter(timeframe => (timeframe !== "MN1" || params.has("mn1")) && (timeframe !== "H1" || params.has("h1")));
     const limits = {} as Record<Timeframe, number>;

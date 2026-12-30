@@ -1,10 +1,11 @@
+import {canonicalSymbol} from '@/lib/active-research-markets';
 import "server-only";
 import { HistoryError } from "./candles";
 import { ANALYSIS_SYMBOLS, INSTRUMENTS, type AnalysisSymbol, type AnalysisSettings, type RangeSelection } from "./technical-analysis";
 import { type PriceSide } from "./candle-data";
 
 export function analysisParams(params: URLSearchParams): { symbol: AnalysisSymbol; side: PriceSide; settings: AnalysisSettings; selection?: RangeSelection } {
-  const symbol = (params.get("symbol") ?? "NAS100").toUpperCase() as AnalysisSymbol;
+  const symbol = canonicalSymbol(params.get("symbol") ?? "NAS100") as AnalysisSymbol;
   if (!ANALYSIS_SYMBOLS.includes(symbol)) throw new HistoryError("INVALID_SYMBOL", `Analysis supports ${ANALYSIS_SYMBOLS.join(', ')}`, 400);
   const side = params.get("side") ?? "bid";
   if (side !== "bid" && side !== "ask") throw new HistoryError("INVALID_SIDE", "side must be bid or ask", 400);

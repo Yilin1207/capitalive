@@ -25,7 +25,7 @@ export function mergeSundaySessions(daily: Candle[]): Candle[] {
       out.push(i === daily.length - 1 ? { ...sunday, is_closed: false } : sunday);
       continue;
     }
-    const merged: Candle = { ...monday, open: { ...sunday.open }, high: { ...monday.high }, low: { ...monday.low } };
+    const merged: Candle = { ...monday, first_daily_bar:sunday.time,last_daily_bar:monday.time,open: { ...sunday.open }, close: { ...monday.close }, high: { ...monday.high }, low: { ...monday.low } };
     for (const side of ["bid", "ask"] as PriceSide[]) {
       const values = [sunday.high[side], sunday.low[side], monday.high[side], monday.low[side]];
       if (values.some((v) => v === null) || sunday.open[side] === null) {

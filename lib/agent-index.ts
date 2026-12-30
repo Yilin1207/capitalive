@@ -4,6 +4,9 @@ import {ACTIVE_RESEARCH_SYMBOLS} from './active-research-markets';
 export function agentIndex(origin:string){
  const q=(path:string,params:Record<string,string>)=>`${origin}${path}?${new URLSearchParams(params)}`;
  const markets=Object.fromEntries(ACTIVE_RESEARCH_SYMBOLS.map(symbol=>[symbol,{
+  raw:q('/api/analysis',{symbol,compact:'1',include_h1:'1'}),
+  html:q('/ai',{symbol}),
+  png:q('/api/chart',{symbol,tf:'H4',clean:'1'}),
   brief:q('/api/brief',{symbol}),
   brief_ask:q('/api/brief',{symbol,side:'ask'}),
   desk_report:q('/api/desk-report',{symbol}),
@@ -37,7 +40,10 @@ export function agentIndex(origin:string){
 export function llmsText(origin:string){
  const index=agentIndex(origin);
  const market=(s:string)=>{const m=index.markets[s];return `### ${s}
-- Brief (start here): ${m.brief}
+- Raw JSON (compact, 5 timeframes): ${m.raw}
+- Server-rendered HTML: ${m.html}
+- Clean H4 image: ${m.png}
+- Brief: ${m.brief}
 - Brief, Ask side: ${m.brief_ask}
 - Full desk report (≤64 KB): ${m.desk_report}
 - Market context (VIX CFD, client sentiment, realized volatility): ${m.market_context}

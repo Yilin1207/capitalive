@@ -1,3 +1,4 @@
+import {canonicalSymbol} from '@/lib/active-research-markets';
 import 'server-only';
 import {unstable_cache} from 'next/cache';
 import {ACTIVE_RESEARCH_SYMBOLS} from '../active-research-markets';
@@ -75,7 +76,7 @@ const references={
 };
 
 export async function marketContextHttp(request:Request){
-  const q=new URL(request.url).searchParams,symbol=(q.get('symbol')??'EURUSD').toUpperCase() as SymbolName,side=q.get('side')??'bid';
+  const q=new URL(request.url).searchParams,symbol=canonicalSymbol(q.get("symbol") ?? "EURUSD") as SymbolName,side=q.get('side')??'bid';
   const json=(b:unknown,status=200)=>Response.json(b,{status,headers:{'Cache-Control':'private, no-store','Access-Control-Allow-Origin':'*'}});
   if(!ACTIVE_RESEARCH_SYMBOLS.includes(symbol)||!['bid','ask'].includes(side)||[...q.keys()].some(k=>!['symbol','side','view'].includes(k)))return json({error:'INVALID_CONTEXT_REQUEST'},400);
   try{checkHistoryRequest(request);}catch(e){return historyFailure(e);}

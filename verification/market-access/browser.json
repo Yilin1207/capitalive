@@ -1,0 +1,19 @@
+{
+  "origin": "https://capitalive-2ht4sfkdi-yilin1207s-projects.vercel.app",
+  "chromium": {
+    "first_ohlc_ms": 1621,
+    "width": 1500,
+    "scroll": 1500,
+    "errors": [],
+    "initial_canvases": 7,
+    "switch_ms": 734,
+    "reconnected": true,
+    "final_canvases": 7
+  },
+  "webkit": {
+    "first_ohlc_ms": 1264,
+    "width": 393,
+    "scroll": 393,
+    "errors": []
+  }
+}

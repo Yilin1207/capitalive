@@ -24,6 +24,7 @@ export const PUBLIC_SYMBOLS = [
   "UK100",
   "US10Y",
   "BRENT",
+  "USOIL",
   "GBPUSD",
 ] as const;
 export type PublicSymbol = (typeof PUBLIC_SYMBOLS)[number];
@@ -41,6 +42,7 @@ export const VERIFIED_MARKETS: Record<PublicSymbol, MarketMapping> = {
   XAGUSD: { epic: "SILVER", name: "Silver" },
   UK100: { epic: "UK100", name: "UK 100" },
   US10Y: { epic: "TY", name: "US 10-Year T-Note" },
+  USOIL: { epic: "OIL_CRUDE", name: "WTI Crude Oil" },
   BRENT: { epic: "OIL_BRENT", name: "Brent Oil Spot" },
   GBPUSD: { epic: "GBPUSD", name: "GBP/USD" },
 };
@@ -89,8 +91,10 @@ type MarketTarget = {
 };
 
 export type CapitalSnapshot = {
-  instrument?: { epic?: unknown; name?: unknown };
+  instrument?: { epic?: unknown; name?: unknown; openingHours?: unknown; type?:unknown; expiry?:unknown; currency?:unknown };
   snapshot?: {
+    decimalPlacesFactor?:unknown;
+    delayTime?:unknown;
     bid?: unknown;
     high?: unknown;
     low?: unknown;
@@ -163,6 +167,11 @@ const TARGETS: Record<PublicSymbol, MarketTarget> = {
     instrumentType: "BONDS",
     searchTerms: ["US 10-Year T-Note Spot", "US 10-Year T-Note", "US10Y", "TY"],
     aliases: ["US 10-Year T-Note Spot", "US 10-Year T-Note", "US10Y", "TY"],
+  },
+  USOIL: {
+    instrumentType: "COMMODITIES",
+    searchTerms: ["Crude Oil Spot"],
+    aliases: ["Crude Oil Spot", "OIL_CRUDE"],
   },
   BRENT: {
     instrumentType: "COMMODITIES",
@@ -629,6 +638,7 @@ export async function resolveMarket(
 ): Promise<MarketMapping> {
   const settings = config();
   resetScopedCaches(settings.scope);
+  if (symbol === "USOIL") return VERIFIED_MARKETS.USOIL;
   if (marketCache[symbol]) return marketCache[symbol];
 
   if (!marketRequests[symbol]) {

@@ -1,4 +1,4 @@
-import { ACTIVE_RESEARCH_SYMBOLS } from "@/lib/active-research-markets";
+import { canonicalFrame,canonicalSymbol,ACTIVE_RESEARCH_SYMBOLS } from "@/lib/active-research-markets";
 import { TIMEFRAMES } from "@/lib/candle-data";
 import { getElements, MarketDataError } from "@/lib/chart-mcp/market";
 
@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
-  const symbol = ACTIVE_RESEARCH_SYMBOLS.find((item) => item === query.get("symbol"));
-  const tf = TIMEFRAMES.find((item) => item === query.get("timeframe"));
+  const symbol = ACTIVE_RESEARCH_SYMBOLS.find((item) => item === canonicalSymbol(query.get("symbol")??""));
+  const tf = TIMEFRAMES.find((item) => item === canonicalFrame(query.get("timeframe")??query.get("tf")??""));
   const headers = { "Cache-Control": "no-store" };
   if (!symbol || !tf)
     return Response.json({ error: "Unsupported symbol or timeframe." }, { status: 400, headers });

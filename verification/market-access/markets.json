@@ -1,0 +1,1655 @@
+{
+  "origin": "https://capitalive-2ht4sfkdi-yilin1207s-projects.vercel.app",
+  "started": "2026-12-30T14:50:28.660Z",
+  "markets": [
+    {
+      "symbol": "NAS100",
+      "epic": "US100",
+      "checked": "2026-12-30T14:49:34.947Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS",
+        "H4:VALIDATION_LOSS",
+        "H4:CURRENT_PERIOD_ABSENT"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:49:30.099Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 2,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:49:32.897Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 2,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:49:33.690Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:49:34.235Z",
+          "source": "Capital.com",
+          "current_period": "filtered_by_validation",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 95,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T16:00:00.000Z",
+          "last": "2026-12-30T08:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:49:34.944Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 125,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T10:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 60,
+          "unverified": 1,
+          "outside": 179,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "JP225",
+      "epic": "J225",
+      "checked": "2026-12-30T14:50:02.454Z",
+      "freshness": "LIVE",
+      "issues": [],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:49:55.055Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:49:58.954Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:00.359Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:01.309Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 95,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T20:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:02.447Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 125,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T10:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 60,
+          "unverified": 1,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "USDJPY",
+      "epic": "USDJPY",
+      "checked": "2026-12-30T14:50:27.164Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:50:18.959Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 2,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:50:24.542Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 2,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:25.453Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:26.162Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 94,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-05T00:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:27.156Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 120,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T15:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 38,
+          "unverified": 0,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 57,
+          "unverified": 4,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "EURUSD",
+      "epic": "EURUSD",
+      "checked": "2026-12-30T14:50:39.516Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS",
+        "D1:VALIDATION_LOSS",
+        "D1:CURRENT_PERIOD_ABSENT"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:50:38.315Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:50:38.848Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:39.052Z",
+          "source": "Capital.com",
+          "current_period": "filtered_by_validation",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-27T00:00:00.000Z",
+          "last": "2026-12-29T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:39.321Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 94,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-05T00:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:39.508Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 120,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T15:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 38,
+          "unverified": 0,
+          "outside": 202,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 60,
+          "unverified": 1,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "XAUUSD",
+      "epic": "GOLD",
+      "checked": "2026-12-30T14:50:52.461Z",
+      "freshness": "LIVE",
+      "issues": [
+        "H4:VALIDATION_LOSS",
+        "H4:CURRENT_PERIOD_ABSENT"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:50:50.980Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:50:51.659Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:52.011Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 50,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-27T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:52.176Z",
+          "source": "Capital.com",
+          "current_period": "filtered_by_validation",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 96,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T12:00:00.000Z",
+          "last": "2026-12-30T08:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:50:52.454Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 133,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T02:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 36,
+          "unverified": 2,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 51,
+          "unverified": 12,
+          "outside": 177,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "GER40",
+      "epic": "DE40",
+      "checked": "2026-12-30T14:51:06.596Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS",
+        "D1:VALIDATION_LOSS"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:51:04.286Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:51:05.940Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:51:06.157Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-27T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:51:06.319Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 95,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T20:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:51:06.593Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 125,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T10:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 60,
+          "unverified": 1,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "EU50",
+      "epic": "EU50",
+      "checked": "2026-12-30T14:51:26.839Z",
+      "freshness": "DELAYED",
+      "issues": [],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:51:18.118Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:51:18.664Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:51:18.863Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:51:19.029Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 95,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T20:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:51:19.211Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 125,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T10:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 60,
+          "unverified": 1,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "US500",
+      "epic": "US500",
+      "checked": "2026-12-30T14:52:43.668Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS",
+        "D1:VALIDATION_LOSS",
+        "H4:VALIDATION_LOSS",
+        "H4:CURRENT_PERIOD_ABSENT"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:52:41.643Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:52:43.111Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:52:43.332Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-27T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:52:43.499Z",
+          "source": "Capital.com",
+          "current_period": "filtered_by_validation",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 95,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T16:00:00.000Z",
+          "last": "2026-12-30T08:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:52:43.664Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 125,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T10:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 57,
+          "unverified": 4,
+          "outside": 179,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "XAGUSD",
+      "epic": "SILVER",
+      "checked": "2026-12-30T14:52:56.604Z",
+      "freshness": "LIVE",
+      "issues": [],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:52:55.294Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:52:55.842Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:52:56.141Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 50,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-27T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:52:56.426Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 96,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T16:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:52:56.600Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 133,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T02:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 36,
+          "unverified": 2,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 51,
+          "unverified": 12,
+          "outside": 176,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "UK100",
+      "epic": "UK100",
+      "checked": "2026-12-30T14:53:10.423Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS",
+        "D1:VALIDATION_LOSS"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:53:08.693Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 2,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:53:09.877Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 2,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:10.083Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:10.270Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 95,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-04T20:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:10.420Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 125,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T10:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 60,
+          "unverified": 1,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "US10Y",
+      "epic": "TY",
+      "checked": "2026-12-30T14:53:30.703Z",
+      "freshness": "DELAYED",
+      "issues": [
+        "MN1:SHORT_HISTORY",
+        "W1:SHORT_HISTORY",
+        "W1:FLAT_PROVIDER_BAR",
+        "D1:FLAT_PROVIDER_BAR",
+        "H4:FLAT_PROVIDER_BAR",
+        "H1:FLAT_PROVIDER_BAR",
+        "CHECK_HOLIDAY_OR_INACTIVITY"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:53:21.787Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 37,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 37,
+          "first": "2023-12-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:53:22.251Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 161,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 161,
+          "first": "2023-12-03T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:22.458Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 51,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-27T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:22.615Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 93,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-05T04:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:22.777Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 131,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T04:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 26,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 113,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 36,
+          "unverified": 3,
+          "outside": 200,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 51,
+          "unverified": 14,
+          "outside": 174,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "BRENT",
+      "epic": "OIL_BRENT",
+      "checked": "2026-12-30T14:53:45.472Z",
+      "freshness": "LIVE",
+      "issues": [
+        "D1:FLAT_PROVIDER_BAR",
+        "H4:FLAT_PROVIDER_BAR",
+        "H1:FLAT_PROVIDER_BAR",
+        "CHECK_HOLIDAY_OR_INACTIVITY"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:53:41.914Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:53:42.446Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:42.636Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 48,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-29T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:42.789Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 94,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-05T00:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:42.957Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 140,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-14T19:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 2,
+          "outside": 200,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 43,
+          "unverified": 24,
+          "outside": 172,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "USOIL",
+      "epic": "OIL_CRUDE",
+      "checked": "2026-12-30T14:53:58.227Z",
+      "freshness": "LIVE",
+      "issues": [
+        "D1:FLAT_PROVIDER_BAR",
+        "H4:FLAT_PROVIDER_BAR",
+        "H1:FLAT_PROVIDER_BAR",
+        "CHECK_HOLIDAY_OR_INACTIVITY"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:53:56.777Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:53:57.309Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:57.489Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:28.106Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 93,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-05T04:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:53:57.649Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 131,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T04:00:00.000Z",
+          "last": "2026-12-30T14:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 37,
+          "unverified": 1,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 51,
+          "unverified": 14,
+          "outside": 174,
+          "mismatches": []
+        }
+      }
+    },
+    {
+      "symbol": "GBPUSD",
+      "epic": "GBPUSD",
+      "checked": "2026-12-30T14:54:10.823Z",
+      "freshness": "LIVE",
+      "issues": [
+        "MN1:VALIDATION_LOSS",
+        "W1:VALIDATION_LOSS",
+        "H1:VALIDATION_LOSS",
+        "H1:CURRENT_PERIOD_ABSENT"
+      ],
+      "frames": {
+        "MN1": {
+          "grid": "utc_calendar",
+          "fetched_at": "2026-12-30T14:54:09.375Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 60,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 60,
+          "first": "2022-01-01T00:00:00.000Z",
+          "last": "2026-12-01T00:00:00.000Z",
+          "missing": 0
+        },
+        "W1": {
+          "grid": "utc_week",
+          "fetched_at": "2026-12-30T14:54:10.202Z",
+          "source": "Capital.com DAY",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 0,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2022-05-29T00:00:00.000Z",
+          "last": "2026-12-27T00:00:00.000Z",
+          "missing": 0
+        },
+        "D1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:54:10.421Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 49,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-01-28T00:00:00.000Z",
+          "last": "2026-12-30T00:00:00.000Z",
+          "missing": 0
+        },
+        "H4": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:54:10.616Z",
+          "source": "Capital.com",
+          "current_period": "present",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 94,
+          "discarded_rows": 0,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-11-05T00:00:00.000Z",
+          "last": "2026-12-30T12:00:00.000Z",
+          "missing": 0
+        },
+        "H1": {
+          "grid": "utc",
+          "fetched_at": "2026-12-30T14:54:10.820Z",
+          "source": "Capital.com",
+          "current_period": "filtered_by_validation",
+          "available": 240,
+          "requested": 240,
+          "nominal_gap_slots": 120,
+          "discarded_rows": 1,
+          "duplicates": 0,
+          "count": 240,
+          "first": "2026-12-15T14:00:00.000Z",
+          "last": "2026-12-30T13:00:00.000Z",
+          "missing": 0
+        }
+      },
+      "reconciliation": {
+        "MN1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 10,
+          "outside": 49,
+          "mismatches": []
+        },
+        "W1": {
+          "source": "D1",
+          "matched": 0,
+          "unverified": 47,
+          "outside": 192,
+          "mismatches": []
+        },
+        "D1": {
+          "source": "H4",
+          "matched": 38,
+          "unverified": 0,
+          "outside": 201,
+          "mismatches": []
+        },
+        "H4": {
+          "source": "H1",
+          "matched": 57,
+          "unverified": 4,
+          "outside": 178,
+          "mismatches": []
+        }
+      }
+    }
+  ]
+}

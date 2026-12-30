@@ -1,4 +1,4 @@
-import { ACTIVE_RESEARCH_SYMBOLS } from '@/lib/active-research-markets';
+import { canonicalFrame,canonicalSymbol,ACTIVE_RESEARCH_SYMBOLS } from '@/lib/active-research-markets';
 import { TIMEFRAMES } from '@/lib/candle-data';
 import { clearDrawings, deleteDrawing, listDrawings } from '@/lib/chart-mcp/drawings';
 import { DrawingInputError } from '@/lib/chart-mcp/model';
@@ -11,8 +11,8 @@ const headers = {'Cache-Control':'no-store'};
 
 function chartScope(request:Request) {
   const query = new URL(request.url).searchParams;
-  const symbol = ACTIVE_RESEARCH_SYMBOLS.find(s=>s===query.get('symbol'));
-  const timeframe = TIMEFRAMES.find(t=>t===query.get('timeframe'));
+  const symbol = ACTIVE_RESEARCH_SYMBOLS.find(s=>s===canonicalSymbol(query.get('symbol')??''));
+  const timeframe = TIMEFRAMES.find(t=>t===canonicalFrame(query.get('timeframe')??''));
   const valid = !!symbol && query.getAll('symbol').length === 1 &&
     (!query.has('timeframe') || (!!timeframe && query.getAll('timeframe').length === 1));
   return {symbol,timeframe,query,valid};

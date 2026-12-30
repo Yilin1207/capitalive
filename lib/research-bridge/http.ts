@@ -1,3 +1,4 @@
+import {canonicalSymbol} from '@/lib/active-research-markets';
 import 'server-only';
 import {getCandles} from '../candles';
 import {getAnalysisQuote} from '../analysis-quote';
@@ -10,7 +11,7 @@ import {CONTRACT_REVISION,classifyFailure,diagnostic,type FailureStage} from './
 import {closedAnalysisCache} from './analysis-cache';
 
 export async function deskReportHttp(request:Request,deps={getCandles,getAnalysisQuote}){
-  const params=new URL(request.url).searchParams,symbol=(params.get('symbol')??'EURUSD').toUpperCase();
+  const params=new URL(request.url).searchParams,symbol=canonicalSymbol(params.get("symbol") ?? "EURUSD");
   const json=(body:unknown,status=200,retryAfter=0)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Desk-Contract':CONTRACT_REVISION,...(retryAfter?{'Retry-After':String(retryAfter)}:{})}});
   if(!SYMBOLS.some(s=>s===symbol))return json({error:'INVALID_SYMBOL'},400);
   const safeSymbol=symbol as BridgeSymbol,side=params.get('side')??'bid';

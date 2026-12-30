@@ -1,11 +1,11 @@
 // Node 24 strips TypeScript types. No npm install, broker credentials or engine code required.
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {ACTIVE_RESEARCH_SYMBOLS} from '../lib/active-research-markets.ts';
+import {LEGACY_RESEARCH_SYMBOLS} from '../lib/active-research-markets.ts';
 import {deliveryHealth} from '../lib/research-bridge/freshness.ts';
 import {MAX_REPORT_BYTES,CONTRACT_REVISION,validateReport,BridgeFailure,diagnostic,classifyFailure,type BridgeDiagnostic} from '../lib/research-bridge/contract.ts';
 export const TARGET_REPOSITORY='Yilin1207/capitalive-research-bridge';
-const symbols=ACTIVE_RESEARCH_SYMBOLS;
+const symbols=LEGACY_RESEARCH_SYMBOLS;
 const sha=(v:string)=>createHash('sha256').update(v).digest('hex');
 export function transportError(symbol:string,now:string,code='TRANSPORT_ERROR',failure?:BridgeDiagnostic){
   return {schema_version:'pa-engine-v6',mode:'PA_ONLY',symbol,status:'ERROR',generated_at:now,as_of:null,expires_at:now,error:code,

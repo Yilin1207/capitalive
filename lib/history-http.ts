@@ -1,3 +1,4 @@
+import {canonicalSymbol,canonicalFrame} from '@/lib/active-research-markets';
 import "server-only";
 import { createHash } from "node:crypto";
 import { CapitalApiError, PUBLIC_SYMBOLS, type PublicSymbol } from "@/lib/capital";
@@ -26,8 +27,14 @@ export function checkHistoryRequest(request: Request, pinnedPage = false) {
   if (wait) throw new HistoryError("RATE_LIMIT", "Too many history requests", 429, wait);
 }
 
+export function historyFrame(params:URLSearchParams) {
+  const frame=canonicalFrame(params.get("timeframe") ?? params.get("tf") ?? "H4");
+  if(params.has("tf") && canonicalFrame(params.get("tf")!)!==frame) throw new HistoryError("INVALID_TIMEFRAME","Conflicting timeframe and tf",400);
+  return frame;
+}
+
 export function historySymbol(params: URLSearchParams): PublicSymbol {
-  const symbol = (params.get("symbol") ?? "NAS100").toUpperCase();
+  const symbol = canonicalSymbol(params.get("symbol") ?? "NAS100");
   if (!(PUBLIC_SYMBOLS as readonly string[]).includes(symbol)) throw new HistoryError("INVALID_SYMBOL", "Unsupported symbol; see /api/markets", 400);
   return symbol as PublicSymbol;
 }

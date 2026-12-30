@@ -1,0 +1,202 @@
+{
+  "origin": "https://capitalive-b786m4azq-yilin1207s-projects.vercel.app",
+  "description": "Recomputed from observed closed D1 Bid bars. No independent session calendar.",
+  "markets": [
+    {
+      "symbol": "USOIL",
+      "checked": "2026-12-30T09:38:36.088Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "NAS100",
+      "checked": "2026-12-30T09:38:42.872Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "JP225",
+      "checked": "2026-12-30T09:38:56.970Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "USDJPY",
+      "checked": "2026-12-30T09:39:03.602Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "EURUSD",
+      "checked": "2026-12-30T09:39:10.080Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "XAUUSD",
+      "checked": "2026-12-30T09:41:08.183Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "GER40",
+      "checked": "2026-12-30T09:41:23.299Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "EU50",
+      "checked": "2026-12-30T09:41:44.327Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "US500",
+      "checked": "2026-12-30T09:39:44.015Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "XAGUSD",
+      "checked": "2026-12-30T09:39:50.256Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "UK100",
+      "checked": "2026-12-30T09:39:56.696Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "US10Y",
+      "checked": "2026-12-30T09:40:10.686Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "BRENT",
+      "checked": "2026-12-30T09:40:17.218Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    },
+    {
+      "symbol": "GBPUSD",
+      "checked": "2026-12-30T09:41:57.756Z",
+      "W1": {
+        "matched": 47,
+        "diff": 0,
+        "examples": []
+      },
+      "MN1": {
+        "matched": 10,
+        "diff": 0,
+        "examples": []
+      }
+    }
+  ]
+}
